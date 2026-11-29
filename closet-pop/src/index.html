@@ -10,6 +10,7 @@
   <div id="world-wrap" aria-label="Map of your closet. Pick a room to zoom in.">
     <div id="world-bg"></div>
     <div id="world"></div>
+    <div class="storm-glow" aria-hidden="true"></div>
   </div>
 
   <main class="stage" id="stage" hidden>
@@ -125,6 +126,7 @@
       <span class="hud-text"><b id="hud-title">Closet Pop</b><small id="hud-sub">Tap a room to zoom in</small></span>
     </button>
     <span class="spacer"></span>
+    <button class="hud-night" id="btn-night" aria-pressed="false" aria-label="Night mode"><span class="ico" id="night-ico"></span><span class="lbl" id="night-lbl">Night</span></button>
     <span class="pill-status" data-ai-pill><i></i><span>Pip</span></span>
   </header>
 
@@ -154,6 +156,13 @@
       </svg>
     </div>
     <div class="bars"><i></i><i></i></div>
+  </div>
+
+  <div id="storm" aria-hidden="true">
+    <div class="storm-sky"></div>
+    <div class="dawn"></div>
+    <canvas id="storm-canvas"></canvas>
+    <div class="storm-flash"></div>
   </div>
 </div>
 

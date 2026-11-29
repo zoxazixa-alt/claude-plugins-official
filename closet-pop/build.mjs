@@ -3,7 +3,7 @@
 // (otherwise the wasm runtime loads from the jsDelivr CDN).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 const src = (f) => readFileSync(new URL('./src/' + f, import.meta.url), 'utf8');
-const scripts = ['bgremove.js', 'color.js', 'samples.js', 'store.js', 'stylist.js', 'world.js', 'app.js'];
+const scripts = ['bgremove.js', 'color.js', 'samples.js', 'store.js', 'stylist.js', 'world.js', 'storm.js', 'app.js'];
 for (const f of scripts) if (/<\/script/i.test(src(f))) throw new Error(f + ' contains a closing script tag');
 let html = src('index.html')
   .replace('<!-- @inline styles.css -->', () => `<style>\n${src('styles.css')}</style>`)

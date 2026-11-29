@@ -25,6 +25,10 @@ Every room has its own flight, effects and title card, all framed by letterbox b
 
 The camera and effects live in `src/world.js`, and reduced-motion settings skip the flights.
 
+## Night mode
+
+The moon button in the top bar starts a thunderstorm: clouds roll in, rain falls, three lightning bolts strike (each fork is generated fresh), the screen shakes, and thunder plays, synthesised live with Web Audio. On the brightest flash the whole app switches to a black, blue and grey palette, and soft rain keeps falling on the map, with a distant flicker now and then. The sun button plays a sunrise burst with a chime and brings the colour back. The choice is remembered in the browser. Flashes are limited to three per second, and reduced-motion settings get a calm fade instead (`src/storm.js`).
+
 ## What it does
 
 - **Scan**: take a photo, upload one, or paste a screenshot from a shop. The background is removed on your device with U²-Net (u2netp) running in onnxruntime-web. A flood-fill "clean backdrop" cut covers plain product shots and browsers without WebAssembly. Touch-up tools: erase, restore, magic wand, tighter/looser cut, undo.
