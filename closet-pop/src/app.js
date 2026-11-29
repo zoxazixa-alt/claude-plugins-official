@@ -58,6 +58,7 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',
     refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    map: '<path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5L9 4z"/><path d="M9 4v13.5M15 6.5V20"/>',
   };
   const svgOf = (n) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
   const icon = (n) => { const t = document.createElement('template'); t.innerHTML = svgOf(n); return t.content.firstChild; };
@@ -127,43 +128,50 @@
     title(t) { $('#sheet-title').textContent = t; },
   };
 
-  /* ── navigation with colour wipe ── */
-  const UI = { view: 'closet', filter: 'all', color: null, seen: new Set(), trayFilter: 'all', switching: false };
-  const WIPE = { closet: '--pink', studio: '--cobalt', pip: '--lemon' };
-  function go(view, from) {
-    if (!['closet', 'studio', 'pip'].includes(view)) view = 'closet';
-    if (view === UI.view || UI.switching) { if (view === UI.view) afterEnter(view); return; }
-    if (reduced) { switchTo(view); return; }
-    UI.switching = true;
-    const w = $('#wipe'); const [x, y] = from ? centerOf(from) : [innerWidth / 2, innerHeight / 2];
-    w.style.setProperty('--x', x + 'px'); w.style.setProperty('--y', y + 'px');
-    w.style.setProperty('--x2', (innerWidth - x) + 'px'); w.style.setProperty('--y2', (innerHeight + 80) + 'px');
-    w.style.setProperty('--wipe', `var(${WIPE[view]})`);
-    w.className = 'wipe go';
-    setTimeout(() => {
-      switchTo(view);
-      w.className = 'wipe leave';
-      setTimeout(() => { w.className = 'wipe'; UI.switching = false; }, 500);
-    }, 400);
-  }
-  function switchTo(view) {
-    UI.view = view;
+  /* ── navigation: one world, the camera flies between rooms ── */
+  const UI = { view: null, room: null, filter: 'all', color: null, seen: new Set(), trayFilter: 'all' };
+  const ROOM_VIEW = { tops: 'closet', bottoms: 'closet', dresses: 'closet', outerwear: 'closet', shoes: 'closet', bags: 'closet', accessories: 'closet', closet: 'closet', wishlist: 'closet', studio: 'studio', pip: 'pip', scan: 'scan' };
+  const ROOM_FILTER = { tops: 'top', bottoms: 'bottom', dresses: 'dress', outerwear: 'outerwear', shoes: 'shoes', bags: 'bag', accessories: 'accessory', closet: 'all', wishlist: 'wish' };
+  const CAT_ROOM = { top: 'tops', bottom: 'bottoms', dress: 'dresses', outerwear: 'outerwear', shoes: 'shoes', bag: 'bags', accessory: 'accessories' };
+  const ROOM_COLOR = { tops: '--pink', bottoms: '--cobalt', dresses: '--tang', outerwear: '--mint', shoes: '--coral', bags: '--sky', accessories: '--gold', closet: '--pink', wishlist: '--lilac', studio: '--mat', pip: '--lemon', scan: '--pink' };
+  const nav = (key) => World.go(key);
+
+  function showView(key) {
+    const view = ROOM_VIEW[key]; UI.room = key; UI.view = view;
+    if (ROOM_FILTER[key]) { UI.filter = ROOM_FILTER[key]; UI.color = null; }
     $$('.view').forEach((v) => { v.hidden = v.id !== 'view-' + view; });
-    const v = $('#view-' + view); v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); v.scrollTop = 0;
-    $$('[data-nav]').forEach((b) => { if (b.classList.contains('btn')) return; b.toggleAttribute('aria-current', b.dataset.nav === view); if (b.dataset.nav === view) b.setAttribute('aria-current', 'page'); });
-    try { if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view); } catch { /* sandboxed */ }
-    afterEnter(view);
+    const v = $('#view-' + view); v.style.setProperty('--room', `var(${ROOM_COLOR[key]})`);
+    v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); v.scrollTop = 0;
+    if (view === 'closet') renderCloset();
+    if (view === 'scan') renderScanRoom();
+    $$('.letter', v).forEach((l) => { l.style.animation = 'none'; void l.offsetWidth; l.style.animation = ''; });
+    try { if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key); } catch { /* sandboxed */ }
+    if (view === 'studio') requestAnimationFrame(() => { Board.measure(); Board.mountAll(true); });
   }
-  function afterEnter(view) {
-    if (view === 'studio') { requestAnimationFrame(() => { Board.measure(); Board.mountAll(true); }); }
+  function updateNav(target) {
+    const at = target || (World.mode === 'room' ? World.current : 'map');
+    const group = ROOM_VIEW[at] === 'closet' ? 'closet' : at;
+    $$('[data-nav]').forEach((b) => { if (b.classList.contains('btn')) return; if (b.dataset.nav === group) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    const def = World.DEF[at];
+    $('#hud-title').textContent = def ? def.label : 'Closet Pop';
+    $('#hud-sub').textContent = def ? 'Back to the map' : 'Tap a room to zoom in';
+    if (!def) { try { if (location.hash && location.hash !== '#map') history.replaceState(null, '', '#map'); } catch { /* sandboxed */ } }
   }
 
   /* ───────────── CLOSET ───────────── */
   function renderCloset() {
     const items = allItems();
     const owned = items.filter((i) => i.owned !== false), wish = items.filter((i) => i.owned === false);
-    const pal = Color.closetPalette(items);
-    $('#closet-stats').textContent = Store.ready
+    const roomKey = ROOM_VIEW[UI.room] === 'closet' ? UI.room : 'closet';
+    const label = World.DEF[roomKey].label;
+    const t = $('#closet-title'); if (t.dataset.letters !== label) { t.dataset.letters = label; lettered(t); }
+    let list = items;
+    if (UI.filter === 'wish') list = list.filter((i) => i.owned === false);
+    else if (UI.filter !== 'all') list = list.filter((i) => i.category === UI.filter);
+    const pal = Color.closetPalette(list.length ? list : items);
+    if (roomKey !== 'closet') {
+      $('#closet-stats').textContent = `${list.length} ${list.length === 1 ? 'piece' : 'pieces'} in ${label.toLowerCase()} · ${pal.length} colour${pal.length === 1 ? '' : 's'}`;
+    } else $('#closet-stats').textContent = Store.ready
       ? `${owned.length} piece${owned.length === 1 ? '' : 's'} · ${pal.length} colour${pal.length === 1 ? '' : 's'}${wish.length ? ` · ${wish.length} on the wishlist` : ''}`
       : 'Opening your closet…';
     $('#closet-eyebrow').textContent = Store.mode === 'cloud' ? 'Your wardrobe · saved to your Claude account' : Store.mode === 'local' ? 'Your wardrobe · saved in this browser' : 'Your wardrobe';
@@ -173,18 +181,17 @@
     else if (Store.ready && !Store.items.length) ban.append(h('div', { class: 'banner' }, h('p', null, h('b', null, 'Your closet is empty.'), ' Scan your first piece, or bring back the samples to play.'), h('button', { class: 'btn btn-sm', onclick: () => { prefs.set('samples', true); renderAll(); } }, 'Show samples')));
 
     $('#palette-row').hidden = !pal.length;
+    $('#palette-row .eyebrow').textContent = roomKey === 'closet' ? 'Closet colours' : `${label} colours`;
     $('#palette-bar').replaceChildren(...pal.map((p) => h('button', { style: `background:${p.hex};flex-grow:${p.w.toFixed(2)}`, title: Color.cap(p.name), 'aria-label': `Show ${p.name} pieces`, onclick: () => { UI.color = UI.color === p.name ? null : p.name; renderCloset(); } })));
 
     const counts = {}; items.forEach((i) => { counts[i.category] = (counts[i.category] || 0) + 1; });
-    const chip = (key, label, n) => h('button', { class: 'chip', 'aria-pressed': String(UI.filter === key), onclick: () => { UI.filter = key; renderCloset(); } }, label, n != null ? h('span', { class: 'n' }, n) : null);
+    const ROOM_OF_FILTER = { all: 'closet', wish: 'wishlist', ...CAT_ROOM };
+    const chip = (key, label, n) => h('button', { class: 'chip', 'aria-pressed': String(UI.filter === key), onclick: () => { if (UI.filter !== key) nav(ROOM_OF_FILTER[key]); } }, label, n != null ? h('span', { class: 'n' }, n) : null);
     const colourChip = UI.color ? h('button', { class: 'chip', 'aria-pressed': 'true', 'aria-label': 'Clear colour filter', onclick: () => { UI.color = null; renderCloset(); } }, h('span', { class: 'sw', style: `background:${pal.find((p) => p.name === UI.color)?.hex || '#ccc'}` }), Color.cap(UI.color), icon('x')) : null;
-    $('#closet-filters').replaceChildren(colourChip, chip('all', 'All', items.length), ...CATS.filter((c) => counts[c]).map((c) => chip(c, CAT_PLURAL[c], counts[c])), wish.length ? chip('wish', 'Wishlist', wish.length) : null);
+    $('#closet-filters').replaceChildren(colourChip, chip('all', 'All', items.length), ...CATS.map((c) => chip(c, CAT_PLURAL[c], counts[c] || 0)), chip('wish', 'Wishlist', wish.length));
 
-    let list = items;
-    if (UI.filter === 'wish') list = list.filter((i) => i.owned === false);
-    else if (UI.filter !== 'all') list = list.filter((i) => i.category === UI.filter);
     if (UI.color) list = list.filter((i) => (i.colors || []).slice(0, 2).some((c) => (c.name || Color.nameOf(c.hex).name) === UI.color));
-    const add = h('button', { class: 'add-card', onclick: () => openScan(UI.filter !== 'wish') }, h('span', { class: 'plus' }, icon('scan')), UI.filter === 'wish' ? 'Scan a wishlist piece' : 'Scan a piece');
+    const add = h('button', { class: 'add-card', onclick: () => { Scan.owned = UI.filter !== 'wish'; nav('scan'); } }, h('span', { class: 'plus' }, icon('scan')), UI.filter === 'wish' ? 'Scan a wishlist piece' : CAT_LABEL[UI.filter] ? `Scan a ${CAT_LABEL[UI.filter].toLowerCase()}` : 'Scan a piece');
     if (UI.seen.has('__add')) add.style.animation = 'none'; UI.seen.add('__add');
     $('#closet-grid').replaceChildren(add, ...list.map((it, i) => pieceCard(it, i + 1)), list.length ? null : h('div', { class: 'empty' }, 'Nothing here yet.'));
   }
@@ -237,9 +244,9 @@
         h('div', { class: 'field' }, h('span', { class: 'lab' }, 'Colours'), h('div', { class: 'swatches' }, (it.colors || []).map((c) => h('span', { class: 'swatch' }, h('i', { style: `background:${c.hex}` }), Color.cap(c.name || Color.nameOf(c.hex).name), h('small', null, c.hex))))),
         (it.notes || facts.length) ? h('div', { class: 'pip-note' }, pipEl(), h('div', null, it.notes ? h('p', null, it.notes) : null, meters ? h('p', { class: 'muted', style: 'font-size:13px;margin-top:4px' }, meters) : null, facts.length ? h('div', { class: 'tagline', style: 'margin-top:8px' }, facts.slice(0, 7).map((f) => h('span', null, String(f)))) : null)) : null,
         h('div', { class: 'head-actions' },
-          h('button', { class: 'btn btn-pink', onclick: () => { Sheet.close(); Brief.must = id; Brief.wishlist = Brief.wishlist || it.owned === false; go('pip'); setTimeout(() => { renderBrief(); runStyle(); }, 520); } }, icon('spark'), 'Style this'),
-          h('button', { class: 'btn btn-cobalt', onclick: () => { Sheet.close(); Board.addAuto(id); go('studio'); } }, icon('board'), 'Put on board'),
-          it.owned === false ? h('button', { class: 'btn btn-lemon', onclick: () => { Sheet.close(); Buy.id = id; go('pip'); setTimeout(() => { renderBuy(); runBuy(); }, 520); } }, 'Should I buy it?') : null),
+          h('button', { class: 'btn btn-pink', onclick: () => { Sheet.close(); Brief.must = id; Brief.wishlist = Brief.wishlist || it.owned === false; nav('pip').then(() => { renderBrief(); runStyle(); }); } }, icon('spark'), 'Style this'),
+          h('button', { class: 'btn btn-cobalt', onclick: () => { Sheet.close(); Board.addAuto(id); nav('studio'); } }, icon('board'), 'Put on board'),
+          it.owned === false ? h('button', { class: 'btn btn-lemon', onclick: () => { Sheet.close(); Buy.id = id; nav('pip').then(() => { renderBuy(); runBuy(); }); } }, 'Should I buy it?') : null),
         h('div', { class: 'confirm-row' }, reread, del),
         it.sample ? h('p', { class: 'muted', style: 'margin:0;font-size:13.5px' }, 'Sample piece. Hide the samples once you have scanned a few of your own.') : null));
     Sheet.open(it.name || 'Piece', body);
@@ -553,8 +560,9 @@
       const rec = await Store.saveItem(item, blob);
       const [cx, cy] = centerOf(btn); confetti(cx, cy, 40);
       toast(Scan.owned ? `${rec.name} is in your closet` : `${rec.name} is on your wishlist`);
-      Sheet.close(); UI.filter = 'all'; UI.color = null;
-      if (UI.view !== 'closet') go('closet'); else renderCloset();
+      Sheet.close(); UI.color = null;
+      const dest = rec.owned === false ? 'wishlist' : CAT_ROOM[rec.category] || 'closet';
+      if (World.current === dest) renderCloset(); else nav(dest);
     } catch (e) {
       console.error(e);
       toast(e?.code === 'quota_exceeded' ? 'Your closet storage is full. Delete a few pieces and try again.' : 'Saving failed. Try again.');
@@ -612,7 +620,7 @@
       const o = res.outfits[0];
       this.pieces = o ? flatLay(o.items.map(byId).filter(Boolean)).map((l) => ({ ...l, uid: Store.newId(), ar: 1.2 })) : [];
     },
-    measure() { const r = this.el.getBoundingClientRect(); this.W = r.width || 1; this.H = r.height || 1.25; },
+    measure() { this.W = this.el.offsetWidth || 1; this.H = this.el.offsetHeight || 1.25; },
     save() { prefs.set('board', { pieces: this.pieces.map(({ uid, id, x, y, w, r, z, flip, ar }) => ({ uid, id, x, y, w, r, z, flip, ar })), backdrop: this.backdrop === 'me' ? 'mat' : this.backdrop }); },
     mountAll(anim = false) {
       this.layer.replaceChildren(); this.pruneMissing(false);
@@ -1017,7 +1025,7 @@
         !compact && o.tips?.length ? h('ul', null, o.tips.map((t) => h('li', null, t))) : null,
         o.add ? h('p', { class: 'muted', style: 'font-size:13.5px' }, h('b', null, 'Would be perfect with: '), o.add) : null,
         h('div', { class: 'acts' },
-          h('button', { class: 'btn btn-sm btn-cobalt', onclick: () => { Board.load(flatLay(items)); go('studio'); } }, icon('board'), 'Try on board'),
+          h('button', { class: 'btn btn-sm btn-cobalt', onclick: () => { Board.load(flatLay(items)); nav('studio'); } }, icon('board'), 'Try on board'),
           h('button', { class: 'btn btn-sm', onclick: (e) => savePipLook(o, e.currentTarget) }, icon('heart'), 'Save'))));
     if (reduced) card.style.animation = 'none';
     return card;
@@ -1123,7 +1131,59 @@
   }
 
   /* ───────────── boot ───────────── */
+  /* map tiles: live previews of each room */
+  const SPOTS = { land: [[40, 7, -7], [63, 5, 6], [50, 27, 4], [71, 30, -5]], port: [[6, 9, -6], [48, 7, 7], [10, 34, 5], [50, 36, -4]] };
+  function renderRooms() {
+    const items = allItems(); const portrait = innerHeight > innerWidth * 1.05; const spots = portrait ? SPOTS.port : SPOTS.land;
+    for (const def of World.ROOMS) {
+      const el = World.room(def.key); if (!el) continue;
+      const art = el.querySelector('.room-art'); let sub = def.blurb; const kids = [];
+      if (def.kind === 'cat') {
+        const cat = ROOM_FILTER[def.key]; const list = items.filter((i) => i.category === cat && i.owned !== false);
+        sub = `${list.length} ${list.length === 1 ? 'piece' : 'pieces'} · ${def.blurb}`;
+        if (!list.length) kids.push(h('div', { class: 'room-empty' }, `Scan your first ${CAT_LABEL[cat].toLowerCase()}`));
+        list.slice(0, 4).forEach((it, i) => { const [x, y, r] = spots[i]; kids.push(h('img', { src: Store.imgSrc(it), alt: '', style: `left:${x}%;top:${y}%;rotate:${r}deg` })); });
+      } else if (def.kind === 'closet') {
+        const owned = items.filter((i) => i.owned !== false); const n = portrait ? 4 : 7;
+        sub = `${owned.length} ${owned.length === 1 ? 'piece' : 'pieces'} · everything you own`;
+        kids.push(h('div', { class: 'hang' }));
+        owned.slice(0, n).forEach((it, i) => kids.push(h('img', { class: 'hung', src: Store.imgSrc(it), alt: '', style: `left:${(portrait ? 3 + i * 24.5 : 5 + i * 13).toFixed(1)}%;animation-delay:${-i * 0.6}s` })));
+        const pal = Color.closetPalette(owned);
+        if (pal.length) kids.push(h('div', { class: 'palette-strip' }, pal.map((c) => h('i', { style: `background:${c.hex};flex-grow:${c.w.toFixed(2)}` }))));
+      } else if (def.kind === 'wish') {
+        const wish = items.filter((i) => i.owned === false);
+        sub = wish.length ? `${wish.length} on the list · try before you buy` : def.blurb;
+        const hs = document.createElement('div'); hs.className = 'heartbig'; hs.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-8-5-8-11a4.5 4.5 0 0 1 8-2.9A4.5 4.5 0 0 1 20 10c0 6-8 11-8 11z"/></svg>';
+        kids.push(hs);
+        if (!wish.length) kids.push(h('div', { class: 'room-empty' }, 'Screenshot something you love'));
+        wish.slice(0, 3).forEach((it, i) => { const [x, y, r] = spots[i]; kids.push(h('img', { src: Store.imgSrc(it), alt: '', style: `left:${x}%;top:${y}%;rotate:${r}deg` })); });
+      } else if (def.kind === 'studio') {
+        sub = Board.pieces.length ? `${Board.pieces.length} pieces on the board` : def.blurb;
+        kids.push(h('div', { class: 'flatbox' }, miniLay(Board.pieces.filter((pc) => byId(pc.id)))));
+      } else if (def.kind === 'pip') {
+        sub = Pip.state === 'on' ? 'Your AI stylist · vision on' : 'Your stylist · colour rules';
+        const pp = document.createElement('div'); pp.className = 'pipbig'; pp.innerHTML = PIP; kids.push(pp, h('div', { class: 'bubble' }, 'Style me!'));
+      } else if (def.kind === 'scan') {
+        const sf = h('div', { class: 'scanfx' }, h('i'), h('i'), h('i'), h('i'), h('b')); sf.append(icon('camera')); kids.push(sf);
+        sub = 'Photo, upload or screenshot';
+      }
+      art.replaceChildren(...kids);
+      el.querySelector('.room-label small').textContent = sub;
+      el.setAttribute('aria-label', `${def.label}. ${sub}`);
+    }
+  }
+
+  function renderScanRoom() {
+    $('#scan-root').replaceChildren(scanPick());
+    const recent = Store.items.slice(0, 10);
+    $('#recent').replaceChildren(...(recent.length ? recent.map((it, i) => h('button', { class: 'look-card', style: `--i:${i}`, onclick: () => openItem(it.id) },
+      h('div', { class: 'mini', style: `background:color-mix(in srgb, ${tintOf(it)} 30%, var(--card));position:relative` }, h('img', { src: Store.imgSrc(it), alt: '', style: 'position:absolute;inset:10%;width:80%;height:80%;object-fit:contain' })),
+      h('div', { class: 't' }, it.name))) : [h('p', { class: 'muted', style: 'margin:0' }, 'Pieces you scan show up here.')]));
+  }
+
   function renderAll() {
+    renderRooms();
+    if (UI.view === 'scan') renderScanRoom();
     renderCloset(); renderTray(); renderLookbook(); renderBrief();
     if (!Buy.ctl) renderBuy();
     if (!Chat.busy) renderChat();
@@ -1160,16 +1220,19 @@
     $$('[data-letters]').forEach(lettered);
     $$('.view-inner').forEach((v) => [...v.children].forEach((c, i) => c.style.setProperty('--k', i)));
 
-    $$('[data-nav]').forEach((b) => b.addEventListener('click', () => go(b.dataset.nav, b)));
-    $$('[data-scan]').forEach((b) => b.addEventListener('click', () => openScan(true)));
+    $$('[data-nav]').forEach((b) => b.addEventListener('click', () => nav(b.dataset.nav)));
+    $$('[data-scan]').forEach((b) => b.addEventListener('click', () => { Scan.owned = true; nav('scan'); }));
     $$('[data-close]').forEach((b) => b.addEventListener('click', () => Sheet.close()));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && Sheet.isOpen) Sheet.close(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (Sheet.isOpen) Sheet.close(); else if (World.mode === 'room' && !e.target.closest?.('input, textarea')) nav('map');
+    });
     $('#file-camera').addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
     $('#file-upload').addEventListener('change', (e) => { handleFiles(e.target.files); e.target.value = ''; });
     $('#file-me').addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) setMePhoto(f); e.target.value = ''; });
     document.addEventListener('paste', (e) => {
       const f = [...(e.clipboardData?.files || [])].find((x) => /^image\//.test(x.type));
-      if (f) { e.preventDefault(); if (!Sheet.isOpen) openScan(UI.view === 'pip' ? false : true); startScan(f); }
+      if (f) { e.preventDefault(); if (!Sheet.isOpen) openScan(!(UI.view === 'pip' || UI.room === 'wishlist')); startScan(f); }
     });
     let dragDepth = 0;
     addEventListener('dragenter', (e) => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { dragDepth++; e.preventDefault(); if (!Sheet.isOpen) openScan(true); $('.sheet').classList.add('dragover'); } });
@@ -1185,19 +1248,26 @@
 
     await rasterizeSamples();
     Board.init();
-    const start = (location.hash || '').replace('#', '');
-    switchTo(['closet', 'studio', 'pip'].includes(start) ? start : 'closet');
-    renderAll();
-    renderPipStatus();
-    addEventListener('hashchange', () => { const v = location.hash.replace('#', ''); if (['closet', 'studio', 'pip'].includes(v) && v !== UI.view) go(v); });
+    World.init({
+      stage: $('#stage'),
+      show: showView,
+      hidden: () => { UI.view = null; renderRooms(); },
+      changed: (target) => updateNav(target),
+    });
+    renderAll(); renderPipStatus(); updateNav();
+    addEventListener('resize', () => { clearTimeout(boot.rt); boot.rt = setTimeout(renderRooms, 160); });
+    addEventListener('hashchange', () => { const v = location.hash.replace('#', ''); if (v === 'map' || World.DEF[v]) nav(v); });
 
     Store.on(renderSoon);
-    Pip.on(() => { renderPipStatus(); renderChat(); });
+    Pip.on(() => { renderPipStatus(); renderChat(); renderRooms(); });
     Store.init().then(() => {
       if (!prefs.get('board', null) || (Board.pieces.length && !Board.pieces.some((p) => byId(p.id)))) Board.seed();
       renderAll(); if (UI.view === 'studio') Board.mountAll(false);
     });
     Pip.init();
+    await World.intro();
+    const start = (location.hash || '').replace('#', '');
+    if (World.DEF[start]) nav(start);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();

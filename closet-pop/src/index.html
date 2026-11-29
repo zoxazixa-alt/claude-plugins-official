@@ -7,30 +7,19 @@
 <!-- @inline styles.css -->
 
 <div id="app">
-  <aside class="rail" aria-label="Main">
-    <div class="logo-mark" data-logo></div>
-    <button class="rail-btn" data-nav="closet" aria-current="page"><span data-icon="hanger"></span>Closet</button>
-    <button class="rail-scan" data-scan aria-label="Scan a piece"><span data-icon="scan"></span></button>
-    <button class="rail-btn" data-nav="studio"><span data-icon="board"></span>Studio</button>
-    <button class="rail-btn" data-nav="pip"><span data-icon="spark"></span>Pip</button>
-    <div class="rail-foot"><span class="pill-status" data-ai-pill title="Pip status"><i></i><span>Pip</span></span></div>
-  </aside>
+  <div id="world-wrap" aria-label="Map of your closet. Pick a room to zoom in.">
+    <div id="world-bg"></div>
+    <div id="world"></div>
+  </div>
 
-  <header class="topbar">
-    <div class="logo-mark" data-logo></div>
-    <span class="wordmark">Closet Pop</span>
-    <span class="spacer"></span>
-    <span class="pill-status" data-ai-pill><i></i><span>Pip</span></span>
-  </header>
-
-  <main class="stage">
+  <main class="stage" id="stage" hidden>
     <!-- CLOSET -->
     <section class="view" id="view-closet" aria-label="Closet">
       <div class="view-inner">
         <div class="page-head">
           <div>
             <div class="eyebrow" id="closet-eyebrow">Your wardrobe</div>
-            <h1 data-letters="My Closet"></h1>
+            <h1 id="closet-title" data-letters="My Closet"></h1>
             <p id="closet-stats">Opening your closet…</p>
           </div>
           <div class="head-actions">
@@ -110,14 +99,62 @@
         </div>
       </div>
     </section>
+
+    <!-- SCAN -->
+    <section class="view" id="view-scan" aria-label="Scan" hidden>
+      <div class="view-inner">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Photo, upload or screenshot</div>
+            <h1 data-letters="Scan a piece"></h1>
+            <p>The background comes off on your device, then Pip names it and reads its colours.</p>
+          </div>
+        </div>
+        <div class="card scan-booth" id="scan-root"></div>
+        <div>
+          <div class="eyebrow" style="margin-bottom:10px">Recently added</div>
+          <div class="lookbook" id="recent"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <nav class="tabbar" aria-label="Main">
-    <button class="tab-btn" data-nav="closet" aria-current="page"><span data-icon="hanger"></span>Closet</button>
-    <button class="tab-btn" data-nav="studio"><span data-icon="board"></span>Studio</button>
-    <button class="tab-scan" data-scan aria-label="Scan a piece"><span data-icon="scan"></span></button>
-    <button class="tab-btn" data-nav="pip"><span data-icon="spark"></span>Pip</button>
+  <header class="hud">
+    <button class="hud-home" data-nav="map" aria-label="Back to the map">
+      <span class="logo-mark" data-logo></span>
+      <span class="hud-text"><b id="hud-title">Closet Pop</b><small id="hud-sub">Tap a room to zoom in</small></span>
+    </button>
+    <span class="spacer"></span>
+    <span class="pill-status" data-ai-pill><i></i><span>Pip</span></span>
+  </header>
+
+  <nav class="dock" aria-label="Main">
+    <button class="dock-btn" data-nav="map"><span data-icon="map"></span>Map</button>
+    <button class="dock-btn" data-nav="closet"><span data-icon="hanger"></span>Closet</button>
+    <button class="dock-scan" data-nav="scan" aria-label="Scan a piece"><span data-icon="scan"></span></button>
+    <button class="dock-btn" data-nav="studio"><span data-icon="board"></span>Studio</button>
+    <button class="dock-btn" data-nav="pip"><span data-icon="spark"></span>Pip</button>
   </nav>
+
+  <div id="fx" aria-hidden="true">
+    <canvas id="fx-canvas"></canvas>
+    <div class="flash"></div>
+    <div class="title-card" id="title-card"></div>
+    <div class="clapper" id="clapper">
+      <svg viewBox="0 0 320 240">
+        <g class="clap-stick"><rect x="12" y="34" width="296" height="38" rx="6" fill="#16111c"/><path d="M40 34l30 38M100 34l30 38M160 34l30 38M220 34l30 38M280 34l26 33" stroke="#fff" stroke-width="18"/></g>
+        <rect x="12" y="78" width="296" height="150" rx="10" fill="#16111c"/>
+        <rect x="12" y="78" width="296" height="22" fill="#fff"/><path d="M40 78l22 22M100 78l22 22M160 78l22 22M220 78l22 22M280 78l22 22" stroke="#16111c" stroke-width="14"/>
+        <text x="30" y="132" fill="#fff" font-family="Fredoka, system-ui" font-weight="700" font-size="17" letter-spacing="2">CLOSET POP</text>
+        <line x1="30" y1="146" x2="290" y2="146" stroke="#fff" stroke-opacity=".5" stroke-width="2"/>
+        <text x="30" y="176" fill="#fff" font-family="Fredoka, system-ui" font-size="13" opacity=".7">SCENE</text>
+        <text x="30" y="206" fill="#FFD23F" font-family="Bagel Fat One, Fredoka, system-ui" font-size="30" data-scene>STUDIO</text>
+        <text x="216" y="176" fill="#fff" font-family="Fredoka, system-ui" font-size="13" opacity=".7">TAKE</text>
+        <text x="216" y="206" fill="#fff" font-family="Bagel Fat One, Fredoka, system-ui" font-size="30">1</text>
+      </svg>
+    </div>
+    <div class="bars"><i></i><i></i></div>
+  </div>
 </div>
 
 <div class="sheet-wrap" id="sheet" hidden>
@@ -128,7 +165,6 @@
   </div>
 </div>
 
-<div class="wipe" id="wipe"></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="file-upload" accept="image/*" hidden>

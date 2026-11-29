@@ -2,6 +2,29 @@
 
 A playful wardrobe app: photograph or screenshot clothes, lift them off the background, drag them into outfits, and get styled by **Pip**, an AI stylist that can see your pieces.
 
+## One page, twelve rooms
+
+The whole app is a single zoomable map. Zoomed out, you see twelve rooms: Tops, Bottoms, Dresses, Outerwear, Shoes, Bags, Accessories, My Closet, Wishlist, Studio, Pip and Scan. Each tile shows a live preview of what's inside. Tap a room and the camera flies in, then the room's page fades in at the end of the flight. "Map" (top-left or in the dock) flies back out, and moving between rooms always passes through the map.
+
+Every room has its own flight, effects and title card, all framed by letterbox bars:
+
+| Room | Camera move | Effects |
+| --- | --- | --- |
+| Tops | banking swoop along an arc | diagonal speed lines, title slides in skewed |
+| Bottoms | rises, then drops like an elevator and bounces | vertical streaks, landing shockwave and dust |
+| Dresses | full 360° twirl while zooming | swirling sparkles, title spins in |
+| Outerwear | 3D door swing | frosty fog sweep, title flips in |
+| Shoes | accelerating dive, then a stomp with screen shake | flash, shockwave rings, debris, stamped title |
+| Bags | whip pan across the map | horizontal motion streaks |
+| Accessories | gentle push-in | cartoon iris with gold sparkles |
+| My Closet | slow cinematic dolly | light rays, floating dust, title tracks in |
+| Wishlist | dreamy drift | soft-focus blur, pink haze, rising hearts |
+| Studio | crane shot tilting down onto the mat | clapperboard snap, film sprockets, REC counter |
+| Pip | hyperspace warp | star streaks and a lemon flash |
+| Scan | autofocus hunting, then a lock-on | laser sweep, grid, closing brackets, shutter flash |
+
+The camera and effects live in `src/world.js`, and reduced-motion settings skip the flights.
+
 ## What it does
 
 - **Scan**: take a photo, upload one, or paste a screenshot from a shop. The background is removed on your device with U²-Net (u2netp) running in onnxruntime-web. A flood-fill "clean backdrop" cut covers plain product shots and browsers without WebAssembly. Touch-up tools: erase, restore, magic wand, tighter/looser cut, undo.
@@ -30,6 +53,7 @@ src/            source: index.html (markup), styles.css, and the scripts
   samples.js    illustrated sample pieces
   store.js      storage (Claude db + assets, or IndexedDB)
   stylist.js    Pip: prompts for Claude, plus the offline engine
+  world.js      the zoomable map, camera flights and cinematic effects
   app.js        UI
 models/         u2netp.onnx (4.5 MB)
 build.mjs       node build.mjs → dist/index.html (artifact page) and index.html (standalone)
