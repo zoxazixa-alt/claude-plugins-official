@@ -1,0 +1,137 @@
+<title>Closet Pop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Scan your clothes, cut them out, drag them into outfits and get styled by Pip.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Fredoka:wght@400;500;600;700&display=swap">
+<!-- @inline styles.css -->
+
+<div id="app">
+  <aside class="rail" aria-label="Main">
+    <div class="logo-mark" data-logo></div>
+    <button class="rail-btn" data-nav="closet" aria-current="page"><span data-icon="hanger"></span>Closet</button>
+    <button class="rail-scan" data-scan aria-label="Scan a piece"><span data-icon="scan"></span></button>
+    <button class="rail-btn" data-nav="studio"><span data-icon="board"></span>Studio</button>
+    <button class="rail-btn" data-nav="pip"><span data-icon="spark"></span>Pip</button>
+    <div class="rail-foot"><span class="pill-status" data-ai-pill title="Pip status"><i></i><span>Pip</span></span></div>
+  </aside>
+
+  <header class="topbar">
+    <div class="logo-mark" data-logo></div>
+    <span class="wordmark">Closet Pop</span>
+    <span class="spacer"></span>
+    <span class="pill-status" data-ai-pill><i></i><span>Pip</span></span>
+  </header>
+
+  <main class="stage">
+    <!-- CLOSET -->
+    <section class="view" id="view-closet" aria-label="Closet">
+      <div class="view-inner">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow" id="closet-eyebrow">Your wardrobe</div>
+            <h1 data-letters="My Closet"></h1>
+            <p id="closet-stats">Opening your closet…</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-pink btn-big" data-scan><span data-icon="scan"></span>Scan a piece</button>
+            <button class="btn btn-big" data-nav="pip"><span data-icon="spark"></span>Style me</button>
+          </div>
+        </div>
+        <div id="samples-banner"></div>
+        <div class="palette-row" id="palette-row">
+          <span class="eyebrow">Closet colours</span>
+          <div class="palette-bar" id="palette-bar"></div>
+        </div>
+        <div class="chips scroll" id="closet-filters" role="toolbar" aria-label="Filter"></div>
+        <div class="grid" id="closet-grid"></div>
+      </div>
+    </section>
+
+    <!-- STUDIO -->
+    <section class="view" id="view-studio" aria-label="Studio" hidden>
+      <div class="view-inner">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Drag, drop, try it on</div>
+            <h1 data-letters="Studio"></h1>
+            <p>Drag pieces onto the board. Pinch or use the yellow handle to resize and rotate.</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-lemon" id="btn-rate"><span data-icon="spark"></span>Rate my look</button>
+            <button class="btn" id="btn-save-look"><span data-icon="heart"></span>Save look</button>
+            <button class="btn btn-icon" id="btn-download" aria-label="Download image"><span data-icon="download"></span></button>
+          </div>
+        </div>
+        <div class="studio">
+          <div class="board-wrap">
+            <div class="board-tools">
+              <div class="bd-chips" id="bd-chips" role="toolbar" aria-label="Backdrop"></div>
+              <span class="grow"></span>
+              <button class="btn btn-sm" id="btn-arrange"><span data-icon="shuffle"></span>Auto-arrange</button>
+              <button class="btn btn-sm btn-plain" id="btn-clear"><span data-icon="trash"></span>Clear</button>
+            </div>
+            <div class="board" id="board" tabindex="0" aria-label="Outfit board"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:18px;min-width:0">
+            <div class="card tray">
+              <div class="panel-title">Your pieces</div>
+              <div class="chips scroll" id="tray-filters"></div>
+              <div class="tray-grid" id="tray-grid"></div>
+            </div>
+            <div id="critique"></div>
+          </div>
+        </div>
+        <div>
+          <div class="eyebrow" style="margin-bottom:10px">Lookbook</div>
+          <div class="lookbook" id="lookbook"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PIP -->
+    <section class="view" id="view-pip" aria-label="Pip, your stylist" hidden>
+      <div class="view-inner">
+        <div class="pip-hero">
+          <div class="pip-avatar" data-pip></div>
+          <div>
+            <div class="eyebrow">AI stylist · colour theory · vision</div>
+            <h1 data-letters="Hey, I'm Pip."></h1>
+            <p id="pip-sub">I look at your actual pieces, read their colours and shapes, and build outfits that make sense together.</p>
+          </div>
+        </div>
+        <div class="pip-cols">
+          <div class="card brief" id="brief"></div>
+          <div class="results" id="results"></div>
+        </div>
+        <div class="pip-cols">
+          <div class="card verdict" id="buy"></div>
+          <div class="card chat" id="chat"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Main">
+    <button class="tab-btn" data-nav="closet" aria-current="page"><span data-icon="hanger"></span>Closet</button>
+    <button class="tab-btn" data-nav="studio"><span data-icon="board"></span>Studio</button>
+    <button class="tab-scan" data-scan aria-label="Scan a piece"><span data-icon="scan"></span></button>
+    <button class="tab-btn" data-nav="pip"><span data-icon="spark"></span>Pip</button>
+  </nav>
+</div>
+
+<div class="sheet-wrap" id="sheet" hidden>
+  <div class="scrim" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-head"><h2 id="sheet-title"></h2><button class="btn btn-icon btn-sm" data-close aria-label="Close"><span data-icon="x"></span></button></div>
+    <div class="sheet-body" id="sheet-body"></div>
+  </div>
+</div>
+
+<div class="wipe" id="wipe"></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
+<input type="file" id="file-upload" accept="image/*" hidden>
+<input type="file" id="file-me" accept="image/*" hidden>
+
+<!-- @inline scripts -->
