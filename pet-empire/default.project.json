@@ -1,0 +1,22 @@
+{
+  "name": "PetEmpire",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": { "StreamingEnabled": false, "FallenPartsDestroyHeight": -300 }
+    },
+    "Lighting": { "$properties": { "Technology": "ShadowMap" } },
+    "ReplicatedStorage": {
+      "PetEmpire": {
+        "$path": "src/ReplicatedStorage/PetEmpire",
+        "CustomPets": { "$className": "Folder" }
+      }
+    },
+    "ServerScriptService": { "PetEmpireServer": { "$path": "src/ServerScriptService/PetEmpireServer" } },
+    "StarterGui": { "PetEmpireUI": { "$path": "src/StarterGui/PetEmpireUI" } },
+    "StarterPlayer": {
+      "StarterPlayerScripts": { "PetEmpireClient": { "$path": "src/StarterPlayer/StarterPlayerScripts/PetEmpireClient" } }
+    },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true } }
+  }
+}
