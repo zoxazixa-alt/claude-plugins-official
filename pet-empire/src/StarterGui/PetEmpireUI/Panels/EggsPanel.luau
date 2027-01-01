@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local EggConfig = require(PetEmpire.Config.EggConfig)
+local IslandConfig = require(PetEmpire.Config.IslandConfig)
 local PetConfig = require(PetEmpire.Config.PetConfig)
 local RarityConfig = require(PetEmpire.Config.RarityConfig)
 local ClientNet = require(PetEmpire.Shared.ClientNet)
@@ -22,8 +23,9 @@ local EggsPanel = {}
 
 local selected = "Meadow"
 local busy = false
-local tabs: { [string]: { Frame: TextButton, Outline: UIStroke, Title: TextLabel } } = {}
+local tabs: { [string]: { Frame: TextButton, Outline: UIStroke, Price: TextLabel } } = {}
 local oddsList: ScrollingFrame
+local tabWidth = 208
 local hatchOne: Kit.Button
 local hatchThree: Kit.Button
 local storage: TextLabel
@@ -58,10 +60,16 @@ end
 local function refreshButtons(profile: Formulas.Profile)
 	local price = EggConfig[selected].Price
 	local free = Formulas.PetStorage(profile.Upgrades) - Formulas.CountPets(profile.Pets)
-	hatchOne.SetText(`Hatch 1: {NumberFormat.Short(price)}`)
+	local unlocked = profile.Islands[EggConfig[selected].Island] == true
+	for id, tab in tabs do
+		tab.Price.Text = if profile.Islands[EggConfig[id].Island] then NumberFormat.Short(EggConfig[id].Price) .. " coins" else "Locked"
+	end
+	hatchOne.SetText(if unlocked then `Hatch 1: {NumberFormat.Short(price)}` else `Unlock {IslandConfig[EggConfig[selected].Island].Name}`)
 	hatchThree.SetText(`Hatch 3: {NumberFormat.Short(price * 3)}`)
-	hatchOne.SetEnabled(not busy and profile.Coins >= price and free >= 1)
-	hatchThree.SetEnabled(not busy and profile.Coins >= price * 3 and free >= 3)
+	hatchThree.SetColor(Kit.Purple)
+	hatchOne.SetColor(if unlocked then Kit.Green else Kit.Teal)
+	hatchOne.SetEnabled(not unlocked or not busy and profile.Coins >= price and free >= 1)
+	hatchThree.SetEnabled(unlocked and not busy and profile.Coins >= price * 3 and free >= 3)
 	storage.Text = `Storage {Formulas.CountPets(profile.Pets)}/{Formulas.PetStorage(profile.Upgrades)}`
 end
 
@@ -91,6 +99,11 @@ local function hatch(count: number)
 	if busy then
 		return
 	end
+	local owned = ClientState.Get()
+	if owned and not owned.Islands[EggConfig[selected].Island] then
+		Windows.Open("Islands", EggConfig[selected].Island)
+		return
+	end
 	busy = true
 	local eggId = selected
 	local result = ClientNet.Ask("HatchEgg", eggId, count)
@@ -117,23 +130,23 @@ local function buildTabs(parent: Instance)
 	for index, eggId in ids do
 		local egg = EggConfig[eggId]
 		local outline = Kit.Outline(Kit.Line, 2)
-		local title = Kit.Label({ Name = "EggName", Position = UDim2.new(0, 54, 0.5, -24), Size = UDim2.new(1, -58, 0, 24), Font = Kit.TitleFont, TextSize = 19, Text = egg.Name })
+		local price = Kit.Label({ Name = "Price", Position = UDim2.new(0, 54, 0.5, 1), Size = UDim2.new(1, -58, 0, 22), TextSize = 18, TextColor3 = Kit.InkSoft, Text = "" })
 		local tab = Kit.New("TextButton", {
 			Name = eggId .. "Tab",
 			AutoButtonColor = false,
 			Text = "",
 			BackgroundColor3 = Kit.Card,
-			Position = UDim2.new((index - 1) / #ids, 4, 0, 4),
-			Size = UDim2.new(1 / #ids, -8, 1, -8),
+			Position = UDim2.fromOffset((index - 1) * tabWidth + 4, 4),
+			Size = UDim2.fromOffset(tabWidth - 8, 62),
 			Parent = parent,
 		}, {
 			Kit.Corner(14),
 			outline,
 			Kit.Picture(PropBuilder.Egg(eggId), 8.4, { Name = "Picture", Size = UDim2.fromOffset(52, 56), Position = UDim2.new(0, 2, 0.5, -28) }),
-			title,
-			Kit.Label({ Name = "Price", Position = UDim2.new(0, 54, 0.5, 1), Size = UDim2.new(1, -58, 0, 22), TextSize = 18, TextColor3 = Kit.InkSoft, Text = NumberFormat.Short(egg.Price) .. " coins" }),
+			Kit.Label({ Name = "EggName", Position = UDim2.new(0, 54, 0.5, -24), Size = UDim2.new(1, -58, 0, 24), Font = Kit.TitleFont, TextSize = 19, Text = egg.Name }),
+			price,
 		})
-		tabs[eggId] = { Frame = tab, Outline = outline, Title = title }
+		tabs[eggId] = { Frame = tab, Outline = outline, Price = price }
 		tab.Activated:Connect(function()
 			choose(eggId)
 		end)
@@ -142,13 +155,27 @@ end
 
 function EggsPanel.Start()
 	local window = Windows.Create("Eggs", "Eggs", Kit.Gold)
-	buildTabs(Kit.New("Frame", { Name = "Tabs", Size = UDim2.new(1, 0, 0, 70), BackgroundTransparency = 1, Parent = window.Content }))
+	local tabBar = Kit.New("ScrollingFrame", {
+		Name = "Tabs",
+		Size = UDim2.new(1, 0, 0, 78),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Kit.InkSoft,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		Parent = window.Content,
+	})
+	buildTabs(tabBar)
+	local tabCount = 0
+	for _ in tabs do
+		tabCount += 1
+	end
+	tabBar.CanvasSize = UDim2.fromOffset(tabCount * tabWidth, 0)
 
 	local grid = Kit.New("UIGridLayout", { SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Center, CellPadding = UDim2.fromOffset(10, 10) })
 	oddsList = Kit.New("ScrollingFrame", {
 		Name = "Odds",
-		Position = UDim2.fromOffset(0, 76),
-		Size = UDim2.new(1, 0, 1, -142),
+		Position = UDim2.fromOffset(0, 82),
+		Size = UDim2.new(1, 0, 1, -146),
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 6,
 		ScrollBarImageColor3 = Kit.InkSoft,
@@ -169,7 +196,7 @@ function EggsPanel.Start()
 		local wide = width >= 640
 		local columns = if wide then 5 else 3
 		local cellWidth = math.floor((width - 14 - (columns - 1) * 10) / columns)
-		local cellHeight = if wide then math.clamp(height - 142 - 10, 150, 330) else 190
+		local cellHeight = if wide then math.clamp(height - 146 - 10, 150, 330) else 190
 		grid.CellSize = UDim2.fromOffset(cellWidth, cellHeight)
 		local rows = math.ceil(5 / columns)
 		oddsList.CanvasSize = UDim2.fromOffset(0, rows * (cellHeight + 10))
@@ -180,13 +207,11 @@ function EggsPanel.Start()
 		hatchThree.Instance.Position = UDim2.fromScale(1, 1)
 		hatchOne.Instance.Position = UDim2.new(1, -buttonWidth - 10, 1, 0)
 		storage.Visible = wide
-		for id, tab in tabs do
-			-- "Meadow" instead of "Meadow Egg" when there isn't room for both words.
-			tab.Title.Text = if wide then EggConfig[id].Name else (string.gsub(EggConfig[id].Name, " Egg$", ""))
-		end
 	end
 	window.OnOpen = function(detail)
 		choose(if type(detail) == "string" and EggConfig[detail] then detail else selected)
+		local position = (EggConfig[selected].Order - 1) * tabWidth
+		tabBar.CanvasPosition = Vector2.new(math.max(0, position - tabWidth), 0)
 	end
 	Windows.Refresh("Eggs")
 	ClientState.Observe(refreshButtons)

@@ -1,5 +1,6 @@
 --!strict
--- MapBuilder: builds the starting island out of Parts.
+-- MapBuilder: builds every island out of Parts. MapScenery adds the trees, rocks and
+-- other decorations that make each island different.
 --
 -- Parts with the attribute CoinGround = true are where coins may appear. Give your own
 -- ground parts that attribute if you redesign the island.
@@ -8,22 +9,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local EggConfig = require(PetEmpire.Config.EggConfig)
+local IslandConfig = require(PetEmpire.Config.IslandConfig)
 local NumberFormat = require(PetEmpire.Shared.NumberFormat)
 local PartKit = require(PetEmpire.Shared.PartKit)
 local PropBuilder = require(PetEmpire.Shared.PropBuilder)
+local MapScenery = require(script.Parent.MapScenery)
 
 local rgb = Color3.fromRGB
-local GRASS = rgb(126, 211, 92)
-local GRASS_EDGE = rgb(92, 184, 78)
-local GRASS_DARK = rgb(112, 198, 84)
-local DIRT = rgb(176, 124, 84)
-local DIRT_DARK = rgb(140, 96, 72)
-local STONE = rgb(236, 226, 206)
-local STONE_DARK = rgb(206, 190, 166)
-local TRUNK = rgb(150, 100, 66)
 local WHITE = Color3.new(1, 1, 1)
-local LEAF_COLORS = { rgb(86, 186, 84), rgb(112, 204, 88), rgb(64, 166, 92), rgb(255, 170, 196) }
-local FLOWER_COLORS = { rgb(255, 120, 150), rgb(255, 214, 84), rgb(255, 255, 255), rgb(168, 132, 250) }
 
 local ISLAND_RADIUS = 110
 local COIN_RADIUS = 92
@@ -41,39 +34,48 @@ local function solid(part: Part): Part
 	return part
 end
 
-local function buildIslandBase(parent: Instance)
-	local grass = solid(PartKit.Cylinder(parent, "Grass", ISLAND_RADIUS * 2, 4, flat(0, -2, 0), GRASS))
-	grass.Material = Enum.Material.Grass
-	grass:SetAttribute("CoinGround", true)
-	solid(PartKit.Cylinder(parent, "GrassEdge", ISLAND_RADIUS * 2 + 5, 4, flat(0, -3.2, 0), GRASS_EDGE))
+local function buildIslandBase(parent: Instance, theme: MapScenery.Theme)
+	local ground = solid(PartKit.Cylinder(parent, "Ground", ISLAND_RADIUS * 2, 4, flat(0, -2, 0), theme.Ground))
+	ground.Material = theme.GroundMaterial
+	ground:SetAttribute("CoinGround", true)
+	solid(PartKit.Cylinder(parent, "GroundEdge", ISLAND_RADIUS * 2 + 5, 4, flat(0, -3.2, 0), theme.Edge))
 
-	local layers = { { 208, 9, DIRT }, { 184, 11, DIRT_DARK }, { 148, 13, DIRT }, { 104, 14, DIRT_DARK }, { 62, 14, DIRT }, { 26, 14, DIRT_DARK } }
 	local top = -5
-	for index, layer in layers do
-		local diameter, height, color = layer[1] :: number, layer[2] :: number, layer[3] :: Color3
+	for index, layer in { { 208, 9 }, { 184, 11 }, { 148, 13 }, { 104, 14 }, { 62, 14 }, { 26, 14 } } do
+		local diameter, height = layer[1], layer[2]
 		local sway = if index % 2 == 0 then 4 else -3
-		solid(PartKit.Cylinder(parent, "Rock", diameter, height, flat(sway, top - height / 2, -sway), color))
+		solid(PartKit.Cylinder(parent, "Rock", diameter, height, flat(sway, top - height / 2, -sway), if index % 2 == 0 then theme.RockDark else theme.Rock))
 		top -= height - 0.5
 	end
 
-	-- Darker patches stop the grass looking like one flat colour.
-	for _, patch in { { -62, 40, 38 }, { 50, 52, 30 }, { 70, -38, 34 }, { -70, -34, 28 }, { 8, 78, 26 }, { -22, -88, 24 } } do
-		local part = PartKit.Cylinder(parent, "GrassPatch", patch[3], 0.2, flat(patch[1], 0, patch[2]), GRASS_DARK)
-		part.Material = Enum.Material.Grass
+	-- Darker patches stop the ground looking like one flat colour.
+	for _, patch in { { -62, 40, 38 }, { 50, 52, 30 }, { 70, -38, 34 }, { -70, -34, 28 }, { 8, 84, 22 }, { -22, -88, 24 } } do
+		local part = PartKit.Cylinder(parent, "GroundPatch", patch[3], 0.2, flat(patch[1], 0, patch[2]), theme.Patch)
+		part.Material = theme.GroundMaterial
 	end
 end
 
-local function buildPaths(parent: Instance)
-	solid(PartKit.Cylinder(parent, "PlazaRim", 50, 0.5, flat(0, 0.1, 0), STONE_DARK))
-	solid(PartKit.Cylinder(parent, "Plaza", 46, 0.5, flat(0, 0.2, 0), STONE))
+local function buildPaths(parent: Instance, theme: MapScenery.Theme, isStart: boolean)
+	solid(PartKit.Cylinder(parent, "PlazaRim", 50, 0.5, flat(0, 0.1, 0), theme.StoneDark))
+	solid(PartKit.Cylinder(parent, "Plaza", 46, 0.5, flat(0, 0.2, 0), theme.Stone))
 
-	-- Stepping stones from the plaza to the eggs and to the upgrade shrine.
+	-- Stepping stones from the plaza to the eggs, the portal and the east side.
 	for index = 0, 4 do
-		solid(PartKit.Cylinder(parent, "PathStone", if index % 2 == 0 then 9 else 7.5, 0.5, flat(if index % 2 == 0 then 1 else -1.2, 0.05, -28 - index * 6.5), STONE))
-		solid(PartKit.Cylinder(parent, "PathStone", if index % 2 == 0 then 7.5 else 9, 0.5, flat(28 + index * 6.5, 0.05, if index % 2 == 0 then -1.2 else 1), STONE))
+		solid(PartKit.Cylinder(parent, "PathStone", if index % 2 == 0 then 9 else 7.5, 0.5, flat(if index % 2 == 0 then 1 else -1.2, 0.05, -28 - index * 6.5), theme.Stone))
+		solid(PartKit.Cylinder(parent, "PathStone", if index % 2 == 0 then 7.5 else 9, 0.5, flat(28 + index * 6.5, 0.05, if index % 2 == 0 then -1.2 else 1), theme.Stone))
+		if index < 4 then
+			solid(PartKit.Cylinder(parent, "PathStone", if index % 2 == 0 then 9 else 7.5, 0.5, flat(if index % 2 == 0 then -1 else 1.2, 0.05, 28 + index * 6.5), theme.Stone))
+		end
 	end
 
-	solid(PartKit.Cylinder(parent, "SpawnDisc", 14, 0.5, flat(0, 0.35, 0), rgb(255, 214, 92)))
+	solid(PartKit.Cylinder(parent, "SpawnDisc", 14, 0.5, flat(0, 0.35, 0), theme.Accent))
+
+	-- Travellers arrive here. It faces the eggs.
+	local arrival = PartKit.Block(parent, "Arrival", Vector3.new(4, 0.5, 4), flat(0, 0.35, 0), WHITE)
+	arrival.Transparency = 1
+	if not isStart then
+		return -- Roblox would pick any SpawnLocation at random, so only the first island has one
+	end
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "Spawn"
 	spawn.Size = Vector3.new(9, 0.5, 9)
@@ -142,21 +144,23 @@ local function addSparkles(parent: BasePart, color: Color3, rate: number)
 	sparkles.Parent = parent
 end
 
-local function buildPedestal(parent: Instance, position: Vector3, color: Color3): Part
-	solid(PartKit.Cylinder(parent, "PedestalBase", 13, 1, CFrame.new(position + Vector3.new(0, 0.5, 0)), STONE_DARK))
-	solid(PartKit.Cylinder(parent, "PedestalStep", 10.5, 1, CFrame.new(position + Vector3.new(0, 1.4, 0)), STONE))
+local function buildPedestal(parent: Instance, theme: MapScenery.Theme, position: Vector3, color: Color3): Part
+	solid(PartKit.Cylinder(parent, "PedestalBase", 13, 1, CFrame.new(position + Vector3.new(0, 0.5, 0)), theme.StoneDark))
+	solid(PartKit.Cylinder(parent, "PedestalStep", 10.5, 1, CFrame.new(position + Vector3.new(0, 1.4, 0)), theme.Stone))
 	local top = solid(PartKit.Cylinder(parent, "PedestalTop", 8, 1, CFrame.new(position + Vector3.new(0, 2.3, 0)), color))
 	return top
 end
 
-local function buildEggs(parent: Instance)
+local function buildEggs(parent: Instance, theme: MapScenery.Theme, islandId: string)
 	local folder = Instance.new("Folder")
 	folder.Name = "Eggs"
 	folder.Parent = parent
 
 	local eggIds = {}
-	for eggId in EggConfig do
-		table.insert(eggIds, eggId)
+	for eggId, egg in EggConfig do
+		if egg.Island == islandId then
+			table.insert(eggIds, eggId)
+		end
 	end
 	table.sort(eggIds, function(a, b)
 		return EggConfig[a].Order < EggConfig[b].Order
@@ -169,7 +173,7 @@ local function buildEggs(parent: Instance)
 		stand.Name = eggId
 		stand.Parent = folder
 		local position = Vector3.new(column * 27, 0, -66 + math.abs(column) * 9)
-		local top = buildPedestal(stand, position, egg.Spots)
+		local top = buildPedestal(stand, theme, position, egg.Spots)
 
 		local model = PropBuilder.Egg(eggId)
 		model.Name = "DisplayEgg" -- the player's game makes this one bob and turn
@@ -181,12 +185,12 @@ local function buildEggs(parent: Instance)
 	end
 end
 
-local function buildUpgradeShrine(parent: Instance)
+local function buildUpgradeShrine(parent: Instance, theme: MapScenery.Theme)
 	local folder = Instance.new("Folder")
 	folder.Name = "UpgradeShrine"
 	folder.Parent = parent
 	local position = Vector3.new(66, 0, 0)
-	local top = buildPedestal(folder, position, rgb(104, 216, 92))
+	local top = buildPedestal(folder, theme, position, rgb(104, 216, 92))
 	local arrow = PropBuilder.ArrowIcon()
 	arrow.Name = "DisplayArrow"
 	PartKit.Place(arrow, 2, CFrame.new(position + Vector3.new(0, 6.4, 0)) * CFrame.Angles(0, math.rad(90), 0))
@@ -195,144 +199,117 @@ local function buildUpgradeShrine(parent: Instance)
 	addPrompt(top, "Open", "Upgrades", "Upgrades")
 end
 
-local function buildPond(parent: Instance)
-	local centre = Vector3.new(-62, 0, 6)
-	solid(PartKit.Cylinder(parent, "PondBed", 37, 0.6, CFrame.new(centre + Vector3.new(0, 0, 0)), rgb(240, 222, 166)))
-	local water = solid(PartKit.Cylinder(parent, "PondWater", 31, 0.6, CFrame.new(centre + Vector3.new(0, 0.1, 0)), rgb(92, 204, 244)))
-	water.Material = Enum.Material.Glass
-	water.Transparency = 0.15
-	for index = 0, 10 do
-		local angle = math.rad(index * 33)
-		local size = 2.6 + (index * 7 % 5) * 0.45
-		solid(PartKit.Oval(parent, "PondStone", Vector3.new(size * 1.3, size, size), CFrame.new(centre + Vector3.new(math.cos(angle) * 17.4, 0.3, math.sin(angle) * 17.4)), if index % 2 == 0 then STONE else STONE_DARK))
-	end
-	for _, pad in { { -5, 4, 4.4 }, { 6, -3, 3.6 }, { 1, 8, 3 } } do
-		PartKit.Cylinder(parent, "LilyPad", pad[3], 0.2, CFrame.new(centre + Vector3.new(pad[1], 0.48, pad[2])), rgb(84, 180, 92))
-		PartKit.Oval(parent, "LilyFlower", Vector3.new(1.1, 0.8, 1.1), CFrame.new(centre + Vector3.new(pad[1], 0.85, pad[2])), rgb(255, 170, 204))
-	end
-end
-
-local function buildTree(parent: Instance, position: Vector3, scale: number, color: Color3)
+-- A glowing ring that opens the Islands screen.
+local function buildPortal(parent: Instance, theme: MapScenery.Theme)
 	local folder = Instance.new("Folder")
-	folder.Name = "Tree"
+	folder.Name = "Portal"
 	folder.Parent = parent
-	local origin = CFrame.new(position)
-	solid(PartKit.Cylinder(folder, "Trunk", 2.2 * scale, 8 * scale, origin * flat(0, 4 * scale, 0), TRUNK))
-	local puffs = { { 0, 10, 0, 9 }, { 2.9, 8.4, 1.4, 6.4 }, { -2.8, 8.8, -1, 6.6 }, { 0.4, 12.8, -0.4, 6.2 } }
-	for index, puff in puffs do
-		local size = puff[4] * scale
-		local leaves = PartKit.Oval(
-			folder,
-			"Leaves",
-			Vector3.new(size, size * 0.86, size),
-			origin * flat(puff[1] * scale, puff[2] * scale, puff[3] * scale),
-			color:Lerp(WHITE, if index == 4 then 0.14 else (index - 1) * 0.03)
-		)
-		leaves.CastShadow = true
-		leaves.CanQuery = true
+	local centre = Vector3.new(0, 9.5, 60)
+	solid(PartKit.Cylinder(folder, "PortalBase", 20, 1, flat(0, 0.5, 60), theme.StoneDark))
+	solid(PartKit.Cylinder(folder, "PortalStep", 16, 1, flat(0, 1.2, 60), theme.Stone))
+	for index = 0, 19 do
+		local angle = math.rad(index * 18)
+		local stone = PartKit.Oval(folder, "PortalStone", Vector3.new(3.1, 2.3, 2.6), CFrame.new(centre + Vector3.new(math.cos(angle) * 7.4, math.sin(angle) * 7.4, 0)) * CFrame.Angles(0, 0, angle + math.rad(90)), if index % 2 == 0 then theme.Accent else theme.Stone)
+		stone.CastShadow = true
 	end
+	local glow = PartKit.Cylinder(folder, "PortalGlow", 13.6, 0.4, CFrame.new(centre) * CFrame.Angles(math.rad(90), 0, 0), theme.Glow)
+	glow.Material = Enum.Material.Neon
+	glow.Transparency = 0.25
+	local swirl = PartKit.Cylinder(folder, "PortalSwirl", 8, 0.6, CFrame.new(centre) * CFrame.Angles(math.rad(90), 0, 0), theme.Glow:Lerp(WHITE, 0.55))
+	swirl.Material = Enum.Material.Neon
+	swirl.Transparency = 0.25
+	addSparkles(glow, theme.Glow, 14)
+	addSign(glow, 11, "Islands", "Travel and unlock", theme.Glow)
+	addPrompt(glow, "Travel", "Islands", "Islands")
 end
 
-local function farFromPlaces(x: number, z: number, gap: number): boolean
-	local places = { { 0, 0, 30 }, { -27, -57, 13 }, { 0, -66, 13 }, { 27, -57, 13 }, { 66, 0, 13 }, { -62, 6, 23 }, { 0, -42, 14 }, { 42, 0, 14 } }
-	for _, place in places do
-		if (Vector2.new(x, z) - Vector2.new(place[1], place[2])).Magnitude < place[3] + gap then
-			return false
-		end
-	end
-	return true
-end
-
-local function buildNature(parent: Instance)
+-- LeaderboardService fills in the rows.
+local function buildLeaderboard(parent: Instance, id: string, title: string, x: number, color: Color3)
+	local position = Vector3.new(x, 8, -31)
 	local folder = Instance.new("Folder")
-	folder.Name = "Nature"
+	folder.Name = "Leaderboard" .. id
 	folder.Parent = parent
-	local random = Random.new(2027) -- a fixed seed, so the island always looks the same
-
-	for index = 0, 21 do
-		local angle = math.rad(index * 360 / 22 + random:NextNumber(-5, 5))
-		local distance = random:NextNumber(96, 104)
-		buildTree(folder, Vector3.new(math.cos(angle) * distance, 0, math.sin(angle) * distance), random:NextNumber(0.9, 1.35), LEAF_COLORS[random:NextInteger(1, #LEAF_COLORS)])
-	end
-	for _, spot in { { -38, 48 }, { 46, 46 }, { 62, -44 }, { -62, -44 }, { 4, 70 } } do
-		buildTree(folder, Vector3.new(spot[1], 0, spot[2]), random:NextNumber(1, 1.3), LEAF_COLORS[random:NextInteger(1, #LEAF_COLORS)])
+	local face = CFrame.lookAt(position, Vector3.new(0, 8, 0))
+	local board = solid(PartKit.Block(folder, "Board", Vector3.new(15, 12, 0.8), face, rgb(50, 40, 92)))
+	solid(PartKit.Block(folder, "Frame", Vector3.new(16.4, 13.4, 0.7), face * flat(0, 0, 0.3), color))
+	for _, side in { -1, 1 } do
+		solid(PartKit.Cylinder(folder, "Post", 1, 9, face * flat(6 * side, -5, 0.9), color:Lerp(Color3.new(), 0.3)))
 	end
 
-	local placed = 0
-	while placed < 46 do
-		local angle, distance = random:NextNumber(0, math.pi * 2), random:NextNumber(30, 100)
-		local x, z = math.cos(angle) * distance, math.sin(angle) * distance
-		if farFromPlaces(x, z, 1) then
-			placed += 1
-			if placed % 6 == 0 then
-				local size = random:NextNumber(2.4, 4.6)
-				solid(PartKit.Oval(folder, "Boulder", Vector3.new(size * 1.3, size, size * 1.1), CFrame.new(x, size * 0.22, z) * CFrame.Angles(0, angle, 0), rgb(196, 200, 212)))
-			elseif placed % 6 == 1 then
-				PartKit.Cylinder(folder, "MushroomStem", 0.8, 1.5, flat(x, 0.75, z), rgb(255, 244, 226))
-				PartKit.Oval(folder, "MushroomCap", Vector3.new(2.4, 1.5, 2.4), flat(x, 1.7, z), rgb(244, 96, 92))
-			else
-				PartKit.Cylinder(folder, "FlowerStem", 0.2, 1.3, flat(x, 0.65, z), GRASS_EDGE)
-				PartKit.Oval(folder, "FlowerHead", Vector3.new(1.15, 0.6, 1.15), flat(x, 1.4, z), FLOWER_COLORS[random:NextInteger(1, #FLOWER_COLORS)])
-				PartKit.Oval(folder, "FlowerCentre", Vector3.new(0.5, 0.4, 0.5), flat(x, 1.64, z), rgb(255, 196, 60))
-			end
-		end
+	local gui = Instance.new("SurfaceGui")
+	gui.Name = "Display"
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 40
+	gui.LightInfluence = 0
+	gui.Parent = board
+	local function label(name: string, parentItem: Instance, size: UDim2, where: UDim2, text: string, textSize: number, textColor: Color3, alignment: Enum.TextXAlignment)
+		local item = Instance.new("TextLabel")
+		item.Name = name
+		item.BackgroundTransparency = 1
+		item.Size = size
+		item.Position = where
+		item.Font = Enum.Font.FredokaOne
+		item.Text = text
+		item.TextSize = textSize
+		item.TextColor3 = textColor
+		item.TextXAlignment = alignment
+		item.TextTruncate = Enum.TextTruncate.AtEnd
+		item.Parent = parentItem
 	end
-
-	-- Lamp posts around the plaza.
-	for index = 0, 5 do
-		local angle = math.rad(index * 60 + 30)
-		local x, z = math.cos(angle) * 23.6, math.sin(angle) * 23.6
-		solid(PartKit.Cylinder(folder, "LampPost", 0.7, 7, flat(x, 3.5, z), rgb(112, 92, 132)))
-		local bulb = PartKit.Oval(folder, "LampBulb", Vector3.new(2, 2, 2), flat(x, 7.6, z), rgb(255, 232, 158))
-		bulb.Material = Enum.Material.Neon
+	label("Title", gui, UDim2.new(1, 0, 0, 74), UDim2.fromOffset(0, 4), title, 48, color:Lerp(WHITE, 0.35), Enum.TextXAlignment.Center)
+	for index = 1, 8 do
+		local row = Instance.new("Frame")
+		row.Name = "Row" .. index
+		row.Size = UDim2.new(1, -32, 0, 44)
+		row.Position = UDim2.fromOffset(16, 80 + (index - 1) * 49)
+		row.BackgroundColor3 = rgb(84, 72, 138)
+		row.BackgroundTransparency = if index % 2 == 0 then 0.6 else 0.25
+		row.BorderSizePixel = 0
+		row.Parent = gui
+		label("PlayerName", row, UDim2.new(0.7, -12, 1, 0), UDim2.fromOffset(12, 0), index .. ".", 30, WHITE, Enum.TextXAlignment.Left)
+		label("Score", row, UDim2.new(0.3, -12, 1, 0), UDim2.fromScale(0.7, 0), "", 30, rgb(255, 224, 112), Enum.TextXAlignment.Right)
 	end
 end
 
-local function buildSkyScenery(parent: Instance)
-	local folder = Instance.new("Folder")
-	folder.Name = "SkyScenery"
-	folder.Parent = parent
-	local random = Random.new(77)
-
-	for index = 0, 13 do
-		local angle = math.rad(index * 360 / 14 + random:NextNumber(-8, 8))
-		local distance = random:NextNumber(190, 320)
-		local centre = Vector3.new(math.cos(angle) * distance, random:NextNumber(-40, 60), math.sin(angle) * distance)
-		local size = random:NextNumber(26, 46)
-		for puff = -1, 1 do
-			local cloud = PartKit.Oval(folder, "Cloud", Vector3.new(size, size * 0.5, size * 0.7) * (1 - math.abs(puff) * 0.3), CFrame.new(centre) * CFrame.Angles(0, -angle, 0) * flat(0, -math.abs(puff) * size * 0.06, puff * size * 0.55), WHITE)
-			cloud.Transparency = 0.12
-		end
-	end
-
-	for _, spot in { { 165, 18, -90, 30 }, { -170, -6, -70, 38 }, { -120, 30, 150, 26 }, { 140, -14, 130, 34 } } do
-		local x, y, z, size = spot[1], spot[2], spot[3], spot[4]
-		PartKit.Cylinder(folder, "TinyIsland", size, 4, flat(x, y, z), GRASS)
-		PartKit.Cylinder(folder, "TinyIslandRock", size * 0.8, 6, flat(x, y - 5, z), DIRT)
-		PartKit.Cylinder(folder, "TinyIslandRock", size * 0.4, 7, flat(x, y - 11, z), DIRT_DARK)
-		buildTree(folder, Vector3.new(x, y + 2, z), size / 24, LEAF_COLORS[random:NextInteger(1, #LEAF_COLORS)])
-	end
-end
-
-function MapBuilder.BuildMap(): Model
-	local map = Instance.new("Model")
-	map.Name = "Map"
+function MapBuilder.BuildIsland(islandId: string): Model
+	local theme = MapScenery.Themes[islandId] or MapScenery.Themes.Meadow
+	local isStart = islandId == "Meadow"
 	local island = Instance.new("Model")
-	island.Name = "MeadowIsland"
-	island.Parent = map
+	island.Name = islandId
 
-	buildIslandBase(island)
-	buildPaths(island)
-	buildEggs(island)
-	buildUpgradeShrine(island)
-	buildPond(island)
-	buildNature(island)
-	buildSkyScenery(map)
+	buildIslandBase(island, theme)
+	buildPaths(island, theme, isStart)
+	buildEggs(island, theme, islandId)
+	buildPortal(island, theme)
+	if isStart then
+		buildUpgradeShrine(island, theme)
+		buildLeaderboard(island, "Earned", "Most coins earned", -36, rgb(250, 172, 28))
+		buildLeaderboard(island, "Rebirths", "Most rebirths", 36, rgb(236, 92, 148))
+	end
+	theme.Decorate(island)
 
 	-- Invisible marker: coins appear within Radius studs of it.
 	local area = PartKit.Block(island, "CoinArea", Vector3.new(1, 1, 1), CFrame.new(), WHITE)
 	area.Transparency = 1
 	area:SetAttribute("Radius", COIN_RADIUS)
+
+	-- Everything above is built around (0, 0, 0). Move it to where the island belongs.
+	local offset = IslandConfig[islandId].Position
+	for _, item in island:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.CFrame += offset
+		end
+	end
+	return island
+end
+
+function MapBuilder.BuildMap(): Model
+	local map = Instance.new("Model")
+	map.Name = "Map"
+	for islandId in IslandConfig do
+		MapBuilder.BuildIsland(islandId).Parent = map
+	end
 	return map
 end
 

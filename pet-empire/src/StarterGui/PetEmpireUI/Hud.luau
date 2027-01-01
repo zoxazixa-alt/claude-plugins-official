@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
+local DailyConfig = require(PetEmpire.Config.DailyConfig)
 local EggConfig = require(PetEmpire.Config.EggConfig)
 local ClientState = require(PetEmpire.Shared.ClientState)
 local Formulas = require(PetEmpire.Shared.Formulas)
@@ -74,6 +75,9 @@ local goals: { Goal } = {
 	{ Text = "Reach a x5 coin multiplier", Need = 5, Have = function(profile)
 		return Formulas.TotalMultiplier(profile)
 	end },
+	{ Text = "Unlock Coral Lagoon", Need = 1, Have = function(profile)
+		return if profile.Islands.Coral then 1 else 0
+	end },
 	{ Text = "Hatch 25 eggs", Need = 25, Have = function(profile)
 		return profile.Stats.Hatched
 	end },
@@ -83,7 +87,19 @@ local goals: { Goal } = {
 	{ Text = "Add a fourth pet to your team", Need = 1, Have = function(profile)
 		return profile.Upgrades.EquipSlots or 0
 	end },
+	{ Text = "Rebirth for the first time", Need = 1, Have = function(profile)
+		return profile.Rebirths
+	end },
 	{ Text = "Reach a x100 coin multiplier", Need = 100, Have = function(profile)
+		return Formulas.TotalMultiplier(profile)
+	end },
+	{ Text = "Unlock Starfall Summit", Need = 1, Have = function(profile)
+		return if profile.Islands.Starfall then 1 else 0
+	end },
+	{ Text = "Rebirth 5 times", Need = 5, Have = function(profile)
+		return profile.Rebirths
+	end },
+	{ Text = "Reach a x10,000 coin multiplier", Need = 10000, Have = function(profile)
 		return Formulas.TotalMultiplier(profile)
 	end },
 }
@@ -127,7 +143,64 @@ local function goalBar(parent: Instance)
 	end)
 end
 
-local function menuButton(parent: Instance, order: number, name: string, color: Color3, icon: Model, distance: number)
+-- A line under the goal while an event or friend bonus is active.
+local function bonusLine(parent: Instance)
+	local label = Kit.Label({
+		Name = "Bonus",
+		LayoutOrder = 4,
+		Size = UDim2.fromOffset(420, 22),
+		TextSize = 18,
+		TextColor3 = Color3.fromRGB(255, 232, 130),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Visible = false,
+		Parent = parent,
+	})
+	Kit.TextOutline(Kit.Ink, 2).Parent = label
+	local function update()
+		local profile = ClientState.Get()
+		if not profile then
+			return
+		end
+		local session = profile.Session
+		local parts = {}
+		if session.EventName and session.EventEnds then
+			table.insert(parts, `{session.EventName}: x{NumberFormat.Decimal(session.EventMultiplier)} coins, {NumberFormat.Duration(session.EventEnds - os.time())} left`)
+		end
+		if session.FriendBonus > 0 then
+			table.insert(parts, `Friends +{math.floor(session.FriendBonus * 100 + 0.5)}%`)
+		end
+		label.Text = table.concat(parts, "   ")
+		label.Visible = #parts > 0
+	end
+	ClientState.Observe(update)
+	task.spawn(function()
+		while true do
+			task.wait(30)
+			update()
+		end
+	end)
+end
+
+-- Something is waiting to be collected.
+local function loginReady(profile: Profile): boolean
+	return profile.Daily.LastDay < Formulas.DayNumber(os.time())
+end
+
+local function questReady(profile: Profile): boolean
+	for _, entry in profile.Quests.List do
+		local quest = DailyConfig.Quests[entry.Id]
+		if quest and not entry.Claimed and entry.Progress >= quest.Goal then
+			return true
+		end
+	end
+	return false
+end
+
+local function rebirthReady(profile: Profile): boolean
+	return profile.Coins >= Formulas.RebirthCost(profile.Rebirths)
+end
+
+local function menuButton(parent: Instance, order: number, name: string, color: Color3, icon: Model, distance: number, ready: ((Profile) -> boolean)?)
 	local button = Kit.Button({
 		Name = name .. "Button",
 		Text = name,
@@ -150,6 +223,44 @@ local function menuButton(parent: Instance, order: number, name: string, color: 
 		Size = UDim2.fromOffset(66, 64),
 		Parent = button.Face,
 	})
+	if ready then
+		local dot = Kit.New("Frame", {
+			Name = "Ready",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -8, 0, 8),
+			Size = UDim2.fromOffset(24, 24),
+			BackgroundColor3 = Kit.Red,
+			Visible = false,
+			ZIndex = 5,
+			Parent = button.Instance,
+		}, {
+			Kit.Corner(12),
+			Kit.Outline(Color3.new(1, 1, 1), 2),
+			Kit.Label({ Name = "Mark", Size = UDim2.fromScale(1, 1), Font = Kit.TitleFont, TextSize = 18, Text = "!", TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center }),
+		})
+		ClientState.Observe(function(profile)
+			dot.Visible = (ready :: (Profile) -> boolean)(profile)
+		end)
+	end
+end
+
+local function menuGrid(name: string, anchorX: number, offset: number): Frame
+	local menu = Kit.New("Frame", {
+		Name = name,
+		AnchorPoint = Vector2.new(anchorX, 0.5),
+		Position = UDim2.new(anchorX, offset, 0.5, -14),
+		Size = UDim2.fromOffset(194, 194),
+		BackgroundTransparency = 1,
+		Parent = Kit.Screen(),
+	}, {
+		Kit.New("UIGridLayout", {
+			CellSize = UDim2.fromOffset(92, 92),
+			CellPadding = UDim2.fromOffset(10, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+	})
+	Kit.AutoScale(menu)
+	return menu
 end
 
 function Hud.Start()
@@ -185,26 +296,18 @@ function Hud.Start()
 	balancePill(pills, 1, "Coins", PropBuilder.Coin(1), 5.4, Kit.Gold)
 	balancePill(pills, 2, "Gems", PropBuilder.Gem(), 5.2, Kit.Gem)
 	goalBar(top)
+	bonusLine(top)
 
-	local menu = Kit.New("Frame", {
-		Name = "Menu",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.new(0, 12, 0.5, -14),
-		Size = UDim2.fromOffset(194, 194),
-		BackgroundTransparency = 1,
-		Parent = Kit.Screen(),
-	}, {
-		Kit.New("UIGridLayout", {
-			CellSize = UDim2.fromOffset(92, 92),
-			CellPadding = UDim2.fromOffset(10, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-	})
-	Kit.AutoScale(menu)
-	menuButton(menu, 1, "Pets", Kit.Blue, PetModelBuilder.Build("Fernfox"), 9)
-	menuButton(menu, 2, "Eggs", Kit.Gold, PropBuilder.Egg("Blossom"), 8)
-	menuButton(menu, 3, "Upgrades", Kit.Purple, PropBuilder.ArrowIcon(), 7)
-	menuButton(menu, 4, "Settings", Kit.InkSoft, PropBuilder.GearIcon(), 6.6)
+	local left = menuGrid("MenuLeft", 0, 12)
+	menuButton(left, 1, "Pets", Kit.Blue, PetModelBuilder.Build("Fernfox"), 9)
+	menuButton(left, 2, "Eggs", Kit.Gold, PropBuilder.Egg("Blossom"), 8)
+	menuButton(left, 3, "Upgrades", Kit.Purple, PropBuilder.ArrowIcon(), 7)
+	menuButton(left, 4, "Islands", Kit.Teal, PropBuilder.IslandIcon(), 8)
+	local right = menuGrid("MenuRight", 1, -12)
+	menuButton(right, 1, "Quests", Kit.Orange, PropBuilder.QuestIcon(), 6.8, questReady)
+	menuButton(right, 2, "Daily", Kit.Pink, PropBuilder.GiftIcon(), 7.4, loginReady)
+	menuButton(right, 3, "Rebirth", Kit.Purple, PropBuilder.StarIcon(), 7.6, rebirthReady)
+	menuButton(right, 4, "Settings", Kit.InkSoft, PropBuilder.GearIcon(), 6.6)
 end
 
 return Hud

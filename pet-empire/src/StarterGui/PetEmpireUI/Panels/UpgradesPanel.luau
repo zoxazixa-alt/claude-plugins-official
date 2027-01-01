@@ -101,19 +101,7 @@ end
 
 function UpgradesPanel.Start()
 	local window = Windows.Create("Upgrades", "Upgrades", Kit.Purple)
-	local list = Kit.New("ScrollingFrame", {
-		Name = "List",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ScrollBarThickness = 6,
-		ScrollBarImageColor3 = Kit.InkSoft,
-		CanvasSize = UDim2.new(),
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		Parent = window.Content,
-	}, {
-		Kit.New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 10) }),
-		Kit.Padding(4),
-	})
+	local list = Kit.List(window.Content, 10)
 	local count = 0
 	for id in UpgradeConfig do
 		buildRow(list, id)

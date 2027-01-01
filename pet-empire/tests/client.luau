@@ -15,7 +15,7 @@ H.startServer()
 local player, gui = H.addPlayer("Tester", H.roblox.Vector3.new(0, 3, 400))
 local other = H.addPlayer("Friend", H.roblox.Vector3.new(10, 3, 0))
 local screen = H.startClient(player, gui, 1280, 720)
-H.step(1)
+H.step(2)
 local PetEmpire = game:GetService("ReplicatedStorage").PetEmpire
 local Data = H.server.require(game:GetService("ServerScriptService").PetEmpireServer.Services.DataService)
 local data = Data.Get(player)
@@ -41,7 +41,7 @@ check("coins update", find("Amount", find("TopBar").Balances.Coins).Text == "12.
 setCoins(60)
 
 print("Windows")
-for _, name in { "Pets", "Eggs", "Upgrades", "Settings" } do
+for _, name in { "Pets", "Eggs", "Upgrades", "Islands", "Quests", "Daily", "Rebirth", "Settings" } do
 	click(find(name .. "Button"))
 	check(name .. " opens", find(name .. "Window").Visible)
 	click(find("Close", find(name .. "Window")))
@@ -150,7 +150,7 @@ check("settings reach the server", data.Settings.ReducedMotion == true)
 click(find("Close", find("SettingsWindow")))
 
 print("World")
-local prompt = find("OpenPrompt", game:GetService("Workspace").Map.MeadowIsland.Eggs.Blossom)
+local prompt = find("OpenPrompt", game:GetService("Workspace").Map.Meadow.Eggs.Blossom)
 H.signal(game:GetService("ProximityPromptService"), "PromptTriggered"):Fire(prompt)
 H.step(0.3)
 check("using the Blossom stand opens the Blossom egg", find("EggsWindow").Visible and find("Odds"):FindFirstChild("Petalpaw") ~= nil)
@@ -170,10 +170,58 @@ check("hiding other players' pets works", #following:GetChildren() == 3)
 H.removePlayer(other)
 H.step(0.5)
 check("a leaving player's pets are removed", #following:GetChildren() == 3)
+click(find("Close", find("SettingsWindow")))
+print("Stage 2 screens")
+check("the loading screen is gone", screen:FindFirstChild("LoadingCover") == nil)
+check("Daily shows a red dot", find("Ready", find("DailyButton")).Visible)
+click(find("DailyButton"))
+local gemsBefore = data.Gems
+click(find("ClaimDaily"))
+check("the daily reward can be collected", data.Gems == gemsBefore + 1 and not find("Ready", find("DailyButton")).Visible and find("State", find("Day1")).Text == "Collected")
+data.Quests.List[1].Progress = 1e6
+Data.MarkChanged(player, "Quests")
+H.step(0.3)
+check("Quests shows a red dot", find("Ready", find("QuestsButton")).Visible)
+click(find("QuestsButton"))
+click(find("Claim", find("Quest1")))
+check("a quest reward can be collected", data.Quests.List[1].Claimed)
+setCoins(300000)
+click(find("EggsButton"))
+click(find("ShellTab"))
+click(find("HatchOne", find("EggsWindow")))
+check("a locked egg leads to the Islands screen", find("IslandsWindow").Visible and not find("EggsWindow").Visible)
+click(find("Go", find("Coral", find("IslandsWindow"))))
+check("unlocking takes you there", data.Islands.Coral and player.Character.HumanoidRootPart.Position.X > 600)
+click(find("IslandsButton"))
+click(find("Go", find("Starfall", find("IslandsWindow"))))
+check("too few coins for the next island", not data.Islands.Starfall)
+data.Islands.Starfall = true
+Data.MarkChanged(player, "Islands")
+H.step(0.3)
+click(find("Go", find("Starfall", find("IslandsWindow"))))
+check("Starfall Summit turns to night", player.Character.HumanoidRootPart.Position.X < -600 and game:GetService("Lighting").ClockTime == 20.5)
+click(find("IslandsButton"))
+click(find("Go", find("Meadow", find("IslandsWindow"))))
+check("and Meadow Island is daytime again", game:GetService("Lighting").ClockTime == 14)
+setCoins(1e6)
+click(find("RebirthButton"))
+click(find("RebirthNow"))
+check("rebirth asks first", data.Rebirths == 0)
+click(find("RebirthNow"))
+check("then does it", data.Rebirths == 1 and data.Coins == 0)
+click(find("Close", find("RebirthWindow")))
+data.Session.EventName, data.Session.EventMultiplier, data.Session.EventEnds = "Golden Weekend", 1.5, H.startTime + 90000
+Data.MarkChanged(player, "Session")
+H.step(0.3)
+check("events are announced", find("Bonus", find("TopBar")).Visible and find("Bonus", find("TopBar")).Text:find("Golden Weekend") ~= nil)
 local visuals, markers = game:GetService("Workspace").PickupVisuals, game:GetService("Workspace").Pickups
 check("every pickup is drawn once", #visuals:GetChildren() == #markers:GetChildren() and #markers:GetChildren() > 50)
 local before = #game:GetService("Workspace").Terrain:GetChildren()
-player.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new(markers:GetChildren()[1].Position)
+player.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new((function()
+	for _, marker in markers:GetChildren() do
+		if marker.Position.Magnitude < 150 then return marker.Position end
+	end
+end)())
 H.step(5)
 check("coins collect and the +amount text cleans itself up", data.Stats.Collected > 0 and #game:GetService("Workspace").Terrain:GetChildren() == before)
 
@@ -184,7 +232,7 @@ for _, size in sizes do
 	screen.AbsoluteSize = H.roblox.Vector2.new(width, height)
 	H.signal(screen, "property:AbsoluteSize"):Fire()
 	local scale = find("ScreenScale", find("PetsWindow")).Scale
-	for _, window in { "Pets", "Eggs", "Upgrades", "Settings" } do
+	for _, window in { "Pets", "Eggs", "Upgrades", "Islands", "Quests", "Daily", "Rebirth", "Settings" } do
 		local frame = find(window .. "Window")
 		assert(frame.Size.X.Offset * scale <= width and frame.Size.Y.Offset * scale <= height, window)
 	end

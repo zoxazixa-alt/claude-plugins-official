@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local UpgradeConfig = require(PetEmpire.Config.UpgradeConfig)
 local Formulas = require(PetEmpire.Shared.Formulas)
+local DailyService = require(script.Parent.DailyService)
 local DataService = require(script.Parent.DataService)
 local PlayerService = require(script.Parent.PlayerService)
 local RemoteService = require(script.Parent.RemoteService)
@@ -28,6 +29,7 @@ local function buy(player: Player, upgradeId: any): RemoteService.Result
 	end
 	profile.Upgrades[upgradeId] = level + 1
 	DataService.MarkChanged(player, "Upgrades")
+	DailyService.Record(player, "Upgrade", 1)
 	if upgradeId == "WalkSpeed" then
 		PlayerService.ApplyWalkSpeed(player)
 	end

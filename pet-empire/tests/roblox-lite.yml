@@ -43,3 +43,5 @@ globals:
     any: true
   typeof:
     any: true
+  DateTime:
+    any: true

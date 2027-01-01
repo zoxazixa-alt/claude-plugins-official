@@ -16,7 +16,7 @@ type Handler = (player: Player, ...any) -> Result
 type Bucket = { Tokens: number, Updated: number }
 
 local EVENTS = { "StatePatch", "PickupCollected", "ClientReady" }
-local FUNCTIONS = { "HatchEgg", "PetAction", "BuyUpgrade", "ChangeSetting" }
+local FUNCTIONS = { "HatchEgg", "PetAction", "BuyUpgrade", "ChangeSetting", "IslandAction", "Rebirth", "ClaimLogin", "ClaimQuest" }
 
 local RemoteService = {}
 

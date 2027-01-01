@@ -12,9 +12,12 @@ lune run tests/server.luau PetEmpire.rbxlx > "$work/server.log" 2>&1 &
 server=$!
 lune run tests/client.luau PetEmpire.rbxlx > "$work/client.log" 2>&1 &
 client=$!
+lune run tests/saving.luau PetEmpire.rbxlx > "$work/saving.log" 2>&1 &
+saving=$!
 status=0
 wait $lint || status=1
 wait $server || status=1
 wait $client || status=1
-cat "$work/server.log" "$work/client.log"
+wait $saving || status=1
+cat "$work/server.log" "$work/client.log" "$work/saving.log"
 exit $status

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local PetConfig = require(PetEmpire.Config.PetConfig)
 local Formulas = require(PetEmpire.Shared.Formulas)
+local DailyService = require(script.Parent.DailyService)
 local DataService = require(script.Parent.DataService)
 local RemoteService = require(script.Parent.RemoteService)
 
@@ -106,6 +107,7 @@ function actions.LevelUp(player, profile, uid)
 	end
 	pet.Level += 1
 	DataService.MarkChanged(player, "Pets")
+	DailyService.Record(player, "LevelUp", 1)
 	return { Success = true }
 end
 

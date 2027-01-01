@@ -6,9 +6,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local GameConfig = require(PetEmpire.Config.GameConfig)
+local IslandConfig = require(PetEmpire.Config.IslandConfig)
 local Formulas = require(PetEmpire.Shared.Formulas)
 local DataService = require(script.Parent.DataService)
-local MapService = require(script.Parent.MapService)
+local IslandService = require(script.Parent.IslandService)
 
 local PlayerService = {}
 
@@ -26,9 +27,9 @@ local function createLeaderstats(player: Player)
 	local coins = Instance.new("IntValue")
 	coins.Name = "Coins"
 	coins.Parent = stats
-	local hatched = Instance.new("IntValue")
-	hatched.Name = "Hatched"
-	hatched.Parent = stats
+	local rebirths = Instance.new("IntValue")
+	rebirths.Name = "Rebirths"
+	rebirths.Parent = stats
 	stats.Parent = player
 end
 
@@ -37,16 +38,15 @@ local function updateLeaderstats(player: Player)
 	local stats = player:FindFirstChild("leaderstats")
 	if profile and stats then
 		(stats:FindFirstChild("Coins") :: IntValue).Value = profile.Coins;
-		(stats:FindFirstChild("Hatched") :: IntValue).Value = profile.Stats.Hatched
+		(stats:FindFirstChild("Rebirths") :: IntValue).Value = profile.Rebirths
 	end
 end
 
 local function rescueIfFallen(player: Player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if character and root and root:IsA("BasePart") and root.Position.Y < GameConfig.RescueHeight then
-		root.AssemblyLinearVelocity = Vector3.zero
-		character:PivotTo(MapService.SpawnCFrame())
+	if character and root and root:IsA("BasePart") and root.Position.Y < IslandConfig[IslandService.Current(player)].Position.Y + GameConfig.RescueHeight then
+		IslandService.PlaceCharacter(player)
 	end
 end
 

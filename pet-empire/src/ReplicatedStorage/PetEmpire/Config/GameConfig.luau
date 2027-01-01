@@ -22,14 +22,25 @@ local GameConfig = {
 	CoinPileChance = 0.08, -- 8% of pickups are piles
 	GemChance = 0.03, -- 3% of pickups are gems
 	GemValue = 1, -- gems are never multiplied
-	BaseCoinCount = 70, -- pickups on the island with nobody online
-	CoinsPerPlayer = 12, -- extra pickups for each player online
-	MaxCoinCount = 300,
-	CoinSpawnPerSecond = 40, -- how quickly the island refills
+	IdleCoinCount = 25, -- pickups on an island nobody is visiting
+	BaseCoinCount = 70, -- pickups on an island once somebody is there
+	CoinsPerPlayer = 12, -- extra pickups for each player on the island
+	MaxCoinCount = 300, -- for each island
+	CoinSpawnPerSecond = 40, -- how quickly an island refills
 	PickupRadius = 7, -- studs
 	MaxPickupsPerSecond = 25, -- server-side cap for each player
 
-	-- Anyone who falls below this height is put back on the island.
+	-- Rebirth: start coins and Coin Power again for a permanent coin bonus.
+	RebirthBaseCost = 1e6,
+	RebirthCostGrowth = 2.5,
+	RebirthBonus = 0.5, -- +50% coins for each rebirth, forever
+	RebirthGems = 15,
+
+	-- Playing with friends.
+	FriendBonus = 0.1, -- +10% coins for each friend in the same server
+	MaxFriendBonus = 0.5,
+
+	-- Anyone who falls below this height is put back on their island.
 	RescueHeight = -70,
 }
 

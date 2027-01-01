@@ -99,6 +99,13 @@ function tails.Flame(model, look)
 	PartKit.Oval(model, "GlowTailInner", Vector3.new(0.48, 0.7, 0.92), at(0, 0.2, 2.02), GOLD)
 end
 
+function tails.Fish(model, look)
+	PartKit.Oval(model, "Tail", Vector3.new(0.6, 0.6, 1.2), at(0, -0.35, 1.5) * turn(-20, 0, 0), look.Body)
+	for _, side in { -1, 1 } do
+		PartKit.Oval(model, "TailTip", Vector3.new(0.9, 0.16, 0.55), at(0.38 * side, -0.05, 2.1) * turn(-20, 32 * side, 0), look.Accent)
+	end
+end
+
 local extras: { [string]: (Model, PetConfig.Look) -> () } = {}
 
 function extras.Snout(model, look)
@@ -188,6 +195,49 @@ function extras.Halo(model, look)
 	for index = 0, 11 do
 		local angle = math.rad(index * 30)
 		PartKit.Oval(model, "GlowHalo", Vector3.new(0.46, 0.16, 0.24), at(math.cos(angle) * 0.85, 2.75, math.sin(angle) * 0.85) * CFrame.Angles(0, -angle + math.rad(90), 0), look.Accent)
+	end
+end
+
+function extras.Fin(model, look)
+	for index, height in { 0.7, 1, 0.75 } do
+		PartKit.Oval(model, "GlowFin", Vector3.new(0.18, height, 0.6), at(0, 1.35 + height * 0.25 - index * 0.14, -0.45 + index * 0.38) * turn(24, 0, 0), look.Accent)
+	end
+end
+
+function extras.Bubbles(model)
+	local blue = Color3.fromRGB(206, 244, 255)
+	for _, spot in { { 1.3, 0.9, 0.2, 0.5 }, { -1.35, 0.3, 0.5, 0.4 }, { 1.1, 1.7, 0.1, 0.34 }, { -0.9, 1.7, 0.3, 0.44 } } do
+		local bubble = PartKit.Oval(model, "Bubble", Vector3.one * spot[4], at(spot[1], spot[2], spot[3]), blue)
+		bubble.Transparency = 0.35
+	end
+end
+
+function extras.Coral(model, look)
+	for index, lean in { -34, -12, 14, 36 } do
+		local base = at(0, 1.35, 0.1) * turn(10, 0, lean)
+		PartKit.Oval(model, "CoralBranch", Vector3.new(0.24, 0.95, 0.24), base * at(0, 0.45, 0), look.Accent)
+		PartKit.Oval(model, "CoralTip", Vector3.new(0.34, 0.34, 0.34), base * at(0, 0.92, 0), if index % 2 == 0 then GOLD else look.Belly)
+	end
+end
+
+function extras.Tentacles(model, look)
+	for index = 0, 5 do
+		local spin = at(0, -0.8, 0.45) * turn(0, 30 + index * 60, 0)
+		PartKit.Oval(model, "Tentacle", Vector3.new(0.4, 0.36, 1.1), spin * at(0, -0.3, 1) * turn(12, 0, 0), look.Body)
+		PartKit.Oval(model, "TentacleTip", Vector3.new(0.36, 0.36, 0.42), spin * at(0, -0.28, 1.5), look.Accent)
+	end
+end
+
+function extras.Crystals(model, look)
+	for index, lean in { -42, 0, 42 } do
+		local size = if index == 2 then 1.35 else 1
+		PartKit.Block(model, "GlowCrystal", Vector3.new(0.34, size, 0.34), at(0, -0.1, 0.95) * turn(32, 0, lean) * at(0, 1 + size * 0.2, 0) * turn(0, 45, 0), if index == 2 then look.Accent else look.Accent:Lerp(WHITE, 0.3))
+	end
+end
+
+function extras.Star(model)
+	for index = 0, 4 do
+		PartKit.Oval(model, "GlowStar", Vector3.new(0.2, 0.5, 0.16), at(-0.74, 1.25, -0.72) * turn(0, 25, 0) * turn(0, 0, index * 72) * at(0, 0.2, 0), GOLD)
 	end
 end
 

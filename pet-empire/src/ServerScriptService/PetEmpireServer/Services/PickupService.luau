@@ -11,7 +11,9 @@ local Workspace = game:GetService("Workspace")
 
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local GameConfig = require(PetEmpire.Config.GameConfig)
+local IslandConfig = require(PetEmpire.Config.IslandConfig)
 local Formulas = require(PetEmpire.Shared.Formulas)
+local DailyService = require(script.Parent.DailyService)
 local DataService = require(script.Parent.DataService)
 local MapService = require(script.Parent.MapService)
 local RemoteService = require(script.Parent.RemoteService)
@@ -34,8 +36,8 @@ local PickupService = {}
 
 local random = Random.new()
 local folder: Folder
-local pickups: { [Part]: Vector3 } = {}
-local pickupCount = 0
+local pickups: { [string]: { [Part]: Vector3 } } = {} -- for each island
+local counts: { [string]: number } = {}
 local movers: { [Player]: Mover } = {}
 
 local function chooseKind(): string
@@ -49,8 +51,8 @@ local function chooseKind(): string
 end
 
 -- Finds open ground. Returns nil when the random spot is a tree, a building and so on.
-local function findSpot(): Vector3?
-	local area = MapService.CoinArea()
+local function findSpot(islandId: string): Vector3?
+	local area = MapService.CoinArea(islandId)
 	local radius = (area:GetAttribute("Radius") :: number) * math.sqrt(random:NextNumber())
 	local angle = random:NextNumber() * math.pi * 2
 	local above = area.Position + Vector3.new(math.cos(angle) * radius, 60, math.sin(angle) * radius)
@@ -61,8 +63,8 @@ local function findSpot(): Vector3?
 	return nil
 end
 
-local function spawnPickup()
-	local position = findSpot()
+local function spawnPickup(islandId: string)
+	local position = findSpot(islandId)
 	if not position then
 		return
 	end
@@ -79,25 +81,27 @@ local function spawnPickup()
 	part.CastShadow = false
 	part:SetAttribute("Kind", chooseKind())
 	part.Parent = folder
-	pickups[part] = position
-	pickupCount += 1
+	pickups[islandId][part] = position
+	counts[islandId] += 1
 end
 
-local function collect(player: Player, profile: Formulas.Profile, part: Part, position: Vector3)
+local function collect(player: Player, profile: Formulas.Profile, islandId: string, part: Part, position: Vector3)
 	local kind = part:GetAttribute("Kind") :: string
 	local amount: number
 	if kind == "Gem" then
 		amount = GameConfig.GemValue
 		DataService.AddCurrency(player, "Gems", amount)
+		DailyService.Record(player, "Gems", 1)
 	else
 		local base = if kind == "CoinPile" then GameConfig.CoinPileValue else GameConfig.CoinValue
-		amount = Formulas.CoinReward(base, profile)
+		amount = Formulas.CoinReward(base * IslandConfig[islandId].CoinMultiplier, profile)
 		DataService.AddCurrency(player, "Coins", amount)
 	end
 	profile.Stats.Collected += 1
 	DataService.MarkChanged(player, "Stats")
-	pickups[part] = nil
-	pickupCount -= 1
+	DailyService.Record(player, "Collect", 1)
+	pickups[islandId][part] = nil
+	counts[islandId] -= 1
 	part:Destroy()
 	RemoteService.FireClient("PickupCollected", player, kind, amount, position)
 end
@@ -115,17 +119,19 @@ local function movementLooksNormal(mover: Mover, position: Vector3, walkSpeed: n
 	return now >= mover.BlockedUntil
 end
 
-local function checkPlayer(player: Player, deltaTime: number)
+-- Returns the island the player is standing on, so it can be kept stocked with coins.
+local function checkPlayer(player: Player, deltaTime: number): string?
 	local profile = DataService.Get(player)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not profile or not root or not root:IsA("BasePart") or not humanoid or humanoid.Health <= 0 then
 		movers[player] = nil
-		return
+		return nil
 	end
 
 	local here = root.Position
+	local islandId = MapService.IslandAt(here)
 	local mover = movers[player]
 	if not mover then
 		mover = { Position = here, Distance = BURST_DISTANCE, BlockedUntil = 0, Pickups = 5 }
@@ -133,20 +139,25 @@ local function checkPlayer(player: Player, deltaTime: number)
 	end
 	mover.Pickups = math.min(5, mover.Pickups + GameConfig.MaxPickupsPerSecond * deltaTime)
 	if not movementLooksNormal(mover, here, Formulas.WalkSpeed(profile.Upgrades), deltaTime) then
-		return
+		return islandId
+	end
+	-- Reaching a locked island by cheating earns nothing there.
+	if not islandId or not profile.Islands[islandId] then
+		return islandId
 	end
 
 	local radiusSquared = GameConfig.PickupRadius ^ 2
-	for part, position in pickups do
+	for part, position in pickups[islandId] do
 		if mover.Pickups < 1 then
 			break
 		end
 		local x, z = position.X - here.X, position.Z - here.Z
 		if x * x + z * z <= radiusSquared and math.abs(position.Y - here.Y) <= MAX_HEIGHT_GAP then
 			mover.Pickups -= 1
-			collect(player, profile, part, position)
+			collect(player, profile, islandId, part, position)
 		end
 	end
+	return islandId
 end
 
 function PickupService.Forget(player: Player)
@@ -157,6 +168,10 @@ function PickupService.Start()
 	folder = Instance.new("Folder")
 	folder.Name = "Pickups"
 	folder.Parent = Workspace
+	for islandId in IslandConfig do
+		pickups[islandId] = {}
+		counts[islandId] = 0
+	end
 
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(deltaTime)
@@ -167,17 +182,23 @@ function PickupService.Start()
 		local step = math.min(elapsed, 1)
 		elapsed = 0
 
+		local visitors: { [string]: number } = {}
 		for _, player in Players:GetPlayers() do
-			checkPlayer(player, step)
+			local islandId = checkPlayer(player, step)
+			if islandId then
+				visitors[islandId] = (visitors[islandId] or 0) + 1
+			end
 		end
 
-		local target = math.min(
-			GameConfig.MaxCoinCount,
-			GameConfig.BaseCoinCount + GameConfig.CoinsPerPlayer * #Players:GetPlayers()
-		)
 		local attempts = math.ceil(GameConfig.CoinSpawnPerSecond * step)
-		for _ = 1, math.min(attempts, target - pickupCount) do
-			spawnPickup()
+		for islandId in IslandConfig do
+			local here = visitors[islandId] or 0
+			local target = if here == 0
+				then GameConfig.IdleCoinCount
+				else math.min(GameConfig.MaxCoinCount, GameConfig.BaseCoinCount + GameConfig.CoinsPerPlayer * here)
+			for _ = 1, math.min(attempts, target - counts[islandId]) do
+				spawnPickup(islandId)
+			end
 		end
 	end)
 end

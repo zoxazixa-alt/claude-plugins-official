@@ -6,8 +6,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local PetEmpire = ReplicatedStorage:WaitForChild("PetEmpire")
 local EggConfig = require(PetEmpire.Config.EggConfig)
 local PetConfig = require(PetEmpire.Config.PetConfig)
+local IslandConfig = require(PetEmpire.Config.IslandConfig)
 local EggRoller = require(PetEmpire.Shared.EggRoller)
 local Formulas = require(PetEmpire.Shared.Formulas)
+local DailyService = require(script.Parent.DailyService)
 local DataService = require(script.Parent.DataService)
 local PetService = require(script.Parent.PetService)
 local RemoteService = require(script.Parent.RemoteService)
@@ -21,6 +23,7 @@ local random = Random.new()
 -- Stops the server if someone edits the odds and they no longer add up.
 local function checkOdds()
 	for eggId, egg in EggConfig do
+		assert(IslandConfig[egg.Island], `EggConfig.{eggId} is on unknown island {egg.Island}`)
 		local total = 0
 		for _, reward in egg.Rewards do
 			assert(PetConfig[reward.PetId], `EggConfig.{eggId} contains unknown pet {reward.PetId}`)
@@ -40,6 +43,9 @@ local function hatch(player: Player, eggId: any, count: any): RemoteService.Resu
 		return { Success = false, Message = "You can hatch 1 or 3 eggs." }
 	end
 	local profile = DataService.Get(player) :: Formulas.Profile
+	if not profile.Islands[egg.Island] then
+		return { Success = false, Message = `Unlock {IslandConfig[egg.Island].Name} to hatch this egg.` }
+	end
 	if PetService.FreeSpace(profile) < count then
 		return { Success = false, Message = "Your pet storage is full. Release pets or upgrade it." }
 	end
@@ -55,6 +61,7 @@ local function hatch(player: Player, eggId: any, count: any): RemoteService.Resu
 	end
 	profile.Stats.Hatched += count
 	DataService.MarkChanged(player, "Stats")
+	DailyService.Record(player, "Hatch", count)
 	return { Success = true, PetIds = petIds }
 end
 

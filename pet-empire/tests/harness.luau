@@ -12,6 +12,9 @@ local H = {}
 
 -- Virtual time: tests that cover minutes of play finish in moments. ----------------
 local now = 0
+H.startTime = 1767571200 + 86400 * 2 -- a Wednesday, 00:00 UTC, so no weekend event is running
+H.studio = false
+H.jobId = "server-1"
 local queue: { any } = {}
 local sequence = 0
 local function resume(thread, ...)
@@ -97,11 +100,11 @@ end
 local meta = {}
 local methods = {}
 local EVENTS = {}
-for _, name in { "ChildAdded", "ChildRemoved", "CharacterAdded", "PlayerAdded", "PlayerRemoving", "Heartbeat", "RenderStepped", "OnServerEvent", "OnClientEvent", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "Activated", "PromptTriggered", "InputBegan" } do
+for _, name in { "ChildAdded", "ChildRemoved", "CharacterAdded", "PlayerAdded", "PlayerRemoving", "Heartbeat", "RenderStepped", "OnServerEvent", "OnClientEvent", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up", "Activated", "PromptTriggered", "InputBegan", "MessageReceived" } do
 	EVENTS[name] = true
 end
 -- Properties the engine works out while running, so the API database has no default for them.
-local RUNTIME = { AbsoluteSize = true, LocalPlayer = true, Character = true, SelectedObject = true, CurrentCamera = true, GamepadEnabled = true, MouseEnabled = true, Adornee = true, Part0 = true, Part1 = true, PrimaryPart = true, AssemblyLinearVelocity = true, LookVector = true, Terrain = true, OnServerInvoke = true, RigType = true, StudsOffsetWorldSpace = true }
+local RUNTIME = { AbsoluteSize = true, LocalPlayer = true, Character = true, SelectedObject = true, CurrentCamera = true, GamepadEnabled = true, MouseEnabled = true, Adornee = true, Part0 = true, Part1 = true, PrimaryPart = true, AssemblyLinearVelocity = true, LookVector = true, Terrain = true, OnServerInvoke = true, UserId = true, RigType = true, StudsOffsetWorldSpace = true }
 
 local function wrap(real)
 	return setmetatable({ real = real, children = {}, parent = nil, signals = {}, values = {}, attributes = {}, dead = false }, meta)
@@ -380,6 +383,89 @@ local function adopt(real)
 	return item
 end
 
+-- DataStores ------------------------------------------------------------------------
+H.stores = {} -- what Roblox has saved: H.stores[store name][key]
+H.storeFails = false -- set to true to pretend Roblox is having problems
+H.storeCalls = 0
+local serde = require("@lune/serde")
+local function asSaved(value) -- real DataStores keep JSON, so anything JSON can't hold is an error
+	assert(type(value) == "table" or type(value) == "number" or type(value) == "string", "Can't save this kind of value")
+	return serde.decode("json", serde.encode("json", value))
+end
+local function newStore(name)
+	H.stores[name] = H.stores[name] or {}
+	local saved = H.stores[name]
+	local store = {}
+	local function request()
+		H.storeCalls += 1
+		task.wait(0.1)
+		if H.storeFails then
+			error("DataStore request failed")
+		end
+	end
+	function store.GetAsync(_, key)
+		request()
+		return saved[key]
+	end
+	function store.SetAsync(_, key, value)
+		request()
+		saved[key] = asSaved(value)
+	end
+	function store.UpdateAsync(_, key, transform)
+		request()
+		local result = transform(if saved[key] ~= nil then asSaved(saved[key]) else nil)
+		if result ~= nil then
+			saved[key] = asSaved(result)
+		end
+		return result
+	end
+	function store.GetSortedAsync(_, ascending, size)
+		request()
+		local list = {}
+		for key, value in saved do
+			table.insert(list, { key = key, value = value })
+		end
+		table.sort(list, function(a, b)
+			return a.value > b.value
+		end)
+		return { GetCurrentPage = function()
+			return table.move(list, 1, math.min(size, #list), 1, {})
+		end }
+	end
+	return store
+end
+function methods.GetDataStore(_, name)
+	if H.studio and H.storeFails then
+		error("You must publish this place to the web to access DataStore.")
+	end
+	return newStore(name)
+end
+methods.GetOrderedDataStore = methods.GetDataStore
+function methods.IsStudio()
+	return H.studio
+end
+function methods.GenerateGUID()
+	H.guid = (H.guid or 0) + 1
+	return "session-" .. H.guid
+end
+H.closers = {}
+function methods.BindToClose(_, callback)
+	table.insert(H.closers, callback)
+end
+function methods.GetNameFromUserIdAsync(_, userId)
+	return "User" .. userId
+end
+H.friendships = {}
+function methods.IsFriendsWith(self, userId)
+	task.wait(0.1)
+	return H.friendships[math.min(self.UserId, userId) .. "-" .. math.max(self.UserId, userId)] == true
+end
+H.kicked = {}
+function methods.Kick(self, message)
+	H.kicked[self.Name] = message
+	H.removePlayer(self)
+end
+
 local Random = {}
 function Random.new(seed)
 	local state = seed or 12345
@@ -401,6 +487,9 @@ function Random.new(seed)
 	}
 end
 
+function H.clock()
+	return now
+end
 function H.load(path)
 	H.place = roblox.deserializePlace(fs.readFile(path))
 	H.game = adopt(H.place)
@@ -446,7 +535,12 @@ local function newMachine()
 			Instance = { new = H.new },
 			os = { clock = function()
 				return now
-			end, time = os.time },
+			end, time = function()
+				return H.startTime + math.floor(now)
+			end },
+			DateTime = { fromUniversalTime = function(year, month, day, hour)
+				return { UnixTimestamp = os.time({ year = year, month = month, day = day, hour = hour or 0 }) }
+			end },
 			warn = function(...)
 				table.insert(H.output, "WARN " .. table.concat({ ... }, " "))
 			end,
@@ -486,7 +580,7 @@ H.newMachine = newMachine
 
 function H.refreshRayParts()
 	H.rayParts = {}
-	for _, item in H.game:GetService("Workspace").Map.MeadowIsland:GetDescendants() do
+	for _, item in H.game:GetService("Workspace").Map:GetDescendants() do
 		if item:IsA("BasePart") and item.CanQuery then
 			table.insert(H.rayParts, item)
 		end
@@ -506,9 +600,11 @@ function H.step(seconds, frame)
 	end
 end
 
-function H.addPlayer(name, position)
+function H.addPlayer(name, position, userId)
 	local player = H.new("Player")
 	player.Name = name
+	H.nextUserId = (H.nextUserId or 1000) + 1
+	player.UserId = userId or H.nextUserId
 	local gui = H.new("PlayerGui", player)
 	H.spawnCharacter(player, position, true)
 	player.Parent = H.game:GetService("Players")
@@ -535,8 +631,11 @@ function H.spawnCharacter(player, position, quiet)
 	return character
 end
 function H.removePlayer(player)
-	signalOf(H.game:GetService("Players"), "PlayerRemoving"):Fire(player)
+	if not player.Parent then
+		return
+	end
 	player.Parent = nil
+	signalOf(H.game:GetService("Players"), "PlayerRemoving"):Fire(player)
 end
 
 H.server = newMachine()

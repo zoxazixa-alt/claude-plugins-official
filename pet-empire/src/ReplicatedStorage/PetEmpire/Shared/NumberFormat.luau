@@ -37,6 +37,18 @@ function NumberFormat.Decimal(value: number): string
 	return trim(string.format("%.2f", value))
 end
 
+-- "2d 4h", "3h 20m" or "5m".
+function NumberFormat.Duration(seconds: number): string
+	local minutes = math.max(1, math.ceil(seconds / 60))
+	local hours = minutes // 60
+	if hours >= 24 then
+		return `{hours // 24}d {hours % 24}h`
+	elseif hours > 0 then
+		return `{hours}h {minutes % 60}m`
+	end
+	return `{minutes}m`
+end
+
 function NumberFormat.Percent(value: number): string
 	return trim(string.format("%.2f", value)) .. "%"
 end

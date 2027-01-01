@@ -78,6 +78,55 @@ function PropBuilder.ArrowIcon(): Model
 	return model
 end
 
+-- 3D icon for the Islands button: a tiny floating island.
+function PropBuilder.IslandIcon(): Model
+	local model = newModel("IslandIcon")
+	PartKit.Oval(model, "Rock", Vector3.new(2, 1.9, 2), CFrame.new(0, -0.85, 0), Color3.fromRGB(176, 124, 84))
+	PartKit.Cylinder(model, "Grass", 2.7, 0.5, CFrame.new(0, -0.35, 0), Color3.fromRGB(126, 211, 92))
+	PartKit.Cylinder(model, "Trunk", 0.3, 0.9, CFrame.new(0.2, 0.3, 0), Color3.fromRGB(150, 100, 66))
+	PartKit.Oval(model, "Leaves", Vector3.new(1.5, 1.3, 1.5), CFrame.new(0.2, 1.1, 0), Color3.fromRGB(64, 166, 92))
+	PartKit.Oval(model, "Bush", Vector3.new(0.7, 0.6, 0.7), CFrame.new(-0.75, 0, -0.4), Color3.fromRGB(255, 170, 196))
+	return model
+end
+
+-- 3D icon for the Quests button: a page with ticks.
+function PropBuilder.QuestIcon(): Model
+	local model = newModel("QuestIcon")
+	PartKit.Block(model, "Back", Vector3.new(2.1, 2.7, 0.24), CFrame.new(), Color3.fromRGB(196, 130, 72))
+	PartKit.Block(model, "Page", Vector3.new(1.75, 2.3, 0.3), CFrame.new(0, -0.05, -0.04), Color3.fromRGB(255, 250, 236))
+	PartKit.Block(model, "Clip", Vector3.new(0.8, 0.4, 0.42), CFrame.new(0, 1.25, 0), Color3.fromRGB(206, 216, 232))
+	for index = 0, 2 do
+		PartKit.Oval(model, "Tick", Vector3.new(0.36, 0.36, 0.2), CFrame.new(0.55, 0.6 - index * 0.65, -0.2), Color3.fromRGB(64, 190, 92))
+		PartKit.Block(model, "Line", Vector3.new(0.85, 0.16, 0.1), CFrame.new(-0.2, 0.6 - index * 0.65, -0.2), Color3.fromRGB(150, 140, 180))
+	end
+	return model
+end
+
+-- 3D icon for the Daily button: a present.
+function PropBuilder.GiftIcon(): Model
+	local model = newModel("GiftIcon")
+	local red, gold = Color3.fromRGB(236, 84, 104), Color3.fromRGB(255, 214, 92)
+	PartKit.Block(model, "Box", Vector3.new(2, 1.5, 2), CFrame.new(0, -0.5, 0), red)
+	PartKit.Block(model, "Lid", Vector3.new(2.3, 0.5, 2.3), CFrame.new(0, 0.4, 0), red:Lerp(WHITE, 0.16))
+	PartKit.Block(model, "RibbonAcross", Vector3.new(2.36, 2, 0.5), CFrame.new(0, -0.24, 0), gold)
+	PartKit.Block(model, "RibbonAlong", Vector3.new(0.5, 2, 2.36), CFrame.new(0, -0.24, 0), gold)
+	for _, side in { -1, 1 } do
+		PartKit.Oval(model, "Bow", Vector3.new(1.05, 0.6, 0.5), CFrame.new(0.45 * side, 0.95, 0) * CFrame.Angles(0, 0, math.rad(28 * side)), gold)
+	end
+	return model
+end
+
+-- 3D icon for the Rebirth button: a shining star.
+function PropBuilder.StarIcon(): Model
+	local model = newModel("StarIcon")
+	for index = 0, 4 do
+		local spin = CFrame.Angles(0, 0, math.rad(index * 72))
+		PartKit.Oval(model, "Point", Vector3.new(0.95, 2, 0.7), spin * CFrame.new(0, 0.7, 0), GOLD)
+		PartKit.Oval(model, "Shine", Vector3.new(0.4, 1.2, 0.3), spin * CFrame.new(0, 0.62, -0.28), Color3.fromRGB(255, 240, 170))
+	end
+	return model
+end
+
 -- 3D icon for the Settings button: a cog.
 function PropBuilder.GearIcon(): Model
 	local model = newModel("GearIcon")

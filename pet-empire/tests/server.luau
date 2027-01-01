@@ -31,6 +31,7 @@ local workspace = game:GetService("Workspace")
 local far = V3.new(0, 3, 400) -- nowhere near any coins
 local alice = H.addPlayer("Alice", far)
 local bob = H.addPlayer("Bob", far)
+H.step(1)
 local function ask(player, name, ...)
 	return PetEmpire.Remotes[name].OnServerInvoke(player, ...)
 end
@@ -73,7 +74,7 @@ check("leaderstats exist", alice:FindFirstChild("leaderstats") ~= nil)
 
 print("Coin calculations")
 check("one coin with the starter pet is 5 x 1.2 = 6", Formulas.CoinReward(5, a) == 6)
-check("pet and upgrade multipliers combine", math.abs(Formulas.TotalMultiplier({ Pets = { x = { Id = "Honeyhog", Level = 1 }, y = { Id = "Cloverdrake", Level = 3 } }, Equipped = { "x", "y" }, Upgrades = { CoinPower = 5 } }) - (1 + 1.4 + 3 * 1.3) * 2) < 1e-9)
+check("pet, upgrade, rebirth, friend and event bonuses combine", math.abs(Formulas.TotalMultiplier({ Rebirths = 2, Session = { FriendBonus = 0.1, EventMultiplier = 1.5 }, Pets = { x = { Id = "Honeyhog", Level = 1 }, y = { Id = "Cloverdrake", Level = 3 } }, Equipped = { "x", "y" }, Upgrades = { CoinPower = 5 } }) - (1 + 1.4 + 3 * 1.3) * 2 * 2 * 1.1 * 1.5) < 1e-9)
 check("unequipped pets add nothing", Formulas.PetMultiplier({ x = { Id = "Aurorix", Level = 1 } }, {}) == 1)
 
 print("Eggs")
@@ -137,7 +138,7 @@ check("release works", slowAsk(alice, "PetAction", "Release", { first }).Success
 check("another player's pet can't be used", not slowAsk(bob, "PetAction", "Equip", spare).Success)
 a.Pets.best = { Id = "Aurorix", Level = 1 }
 check("equip best picks the strongest", slowAsk(alice, "PetAction", "EquipBest").Success and a.Equipped[1] == "best" and #a.Equipped == 3)
-a.Coins = 30000
+a.Coins = Formulas.PetLevelCost(a.Pets.best)
 check("level up costs the shown price", slowAsk(alice, "PetAction", "LevelUp", "best").Success and a.Coins == 0 and a.Pets.best.Level == 2)
 check("level up without money is refused", not slowAsk(alice, "PetAction", "LevelUp", "best").Success and a.Pets.best.Level == 2)
 a.Pets.best.Level = 10
@@ -189,27 +190,45 @@ check("other players are not slowed down", ask(alice, "HatchEgg", "Nope", 1).Mes
 print("Collecting")
 H.step(12)
 local markers = workspace.Pickups
-local target = 70 + 12 * 2
-check(`the island fills with {target} pickups`, #markers:GetChildren() == target, #markers:GetChildren())
+local Islands = H.server.require(PetEmpire.Config.IslandConfig)
+local function countOn(island)
+	local n = 0
+	for _, marker in markers:GetChildren() do
+		if (marker.Position - Islands[island].Position).Magnitude < 200 then n += 1 end
+	end
+	return n
+end
+check("empty islands keep 25 pickups each", countOn("Meadow") == 25 and countOn("Coral") == 25 and countOn("Starfall") == 25)
+local eve = H.addPlayer("Eve", V3.new(0, 3, 0))
+H.step(6)
+check("a visited island fills up to 82", countOn("Meadow") == 82 and countOn("Coral") == 25, countOn("Meadow"))
+H.removePlayer(eve)
 for _, marker in markers:GetChildren() do
+	if (marker.Position - Islands.Meadow.Position).Magnitude > 200 then continue end
 	local p = marker.Position
 	assert(math.sqrt(p.X ^ 2 + p.Z ^ 2) <= 93)
 	assert(math.sqrt(p.X ^ 2 + p.Z ^ 2) > 22, "coin on the plaza")
 end
 check("pickups are only on open grass", true)
 local carol = H.addPlayer("Carol", far)
+H.step(1)
 local c = Data.Get(carol)
 H.step(1)
 check("standing far away earns nothing", c.Coins == 0)
 -- A cheater who jumps from coin to coin every check.
 for _ = 1, 60 do
-	local list = markers:GetChildren()
+	local list = {}
+	for _, marker in markers:GetChildren() do
+		if marker.Position.Magnitude < 200 then table.insert(list, marker) end
+	end
 	carol.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new(list[math.random(#list)].Position)
 	H.step(0.1)
 end
 local cheated = c.Stats.Collected
 -- An honest player who walks to the nearest coin at walking speed.
+H.removePlayer(carol)
 local dave = H.addPlayer("Dave", V3.new(0, 3, 30))
+H.step(1)
 local d = Data.Get(dave)
 H.step(1)
 local function walk(player, seconds, speed)
@@ -236,7 +255,7 @@ check(`6 seconds of walking collects more than teleporting ({d.Stats.Collected} 
 check("an honest walker is never blocked", d.Stats.Collected >= 6, d.Stats.Collected)
 check("coins are paid with the multiplier", d.Coins % 6 == 0 and d.Coins >= 30, d.Coins)
 H.step(3)
-check("collected coins grow back", #markers:GetChildren() == 70 + 12 * 4, #markers:GetChildren())
+check("collected coins grow back", countOn("Meadow") == 82, countOn("Meadow"))
 
 print("Falling and leaving")
 dave.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new(0, -90, 0)
@@ -244,9 +263,142 @@ H.step(1)
 check("a falling player is put back", dave.Character.HumanoidRootPart.Position.Y > 0)
 H.removePlayer(dave)
 H.step(1)
+H.step(1)
 check("leaving clears the player's data", Data.Get(dave) == nil)
 check("requests after leaving are refused", not ask(dave, "HatchEgg", "Meadow", 1).Success)
 check("everyone else keeps playing", Data.Get(alice) == a and #markers:GetChildren() > 0)
+
+print("Islands")
+local fay = H.addPlayer("Fay", V3.new(0, 3, 0))
+H.step(1)
+local f = Data.Get(fay)
+local function place(player) return player.Character.HumanoidRootPart.Position end
+check("locked islands can't be visited", not slowAsk(fay, "IslandAction", "Travel", "Coral").Success and place(fay).X < 200)
+check("islands can't be unlocked without coins", not slowAsk(fay, "IslandAction", "Unlock", "Coral").Success and not f.Islands.Coral)
+f.Coins = 1e9
+check("islands open in order", not slowAsk(fay, "IslandAction", "Unlock", "Starfall").Success and f.Coins == 1e9)
+check("eggs from locked islands can't be hatched", not slowAsk(fay, "HatchEgg", "Shell", 1).Success and f.Coins == 1e9)
+fay.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new(Islands.Coral.Position + V3.new(0, 3, 30))
+f.Stats.Collected = 0
+H.step(2)
+walk(fay, 4, 18)
+check("sneaking to a locked island earns nothing", f.Stats.Collected == 0)
+check("unlocking charges the exact price and travels there", slowAsk(fay, "IslandAction", "Unlock", "Coral").Success and f.Coins == 1e9 - Islands.Coral.Price and math.abs(place(fay).X - 700) < 20)
+check("an island is only bought once", not slowAsk(fay, "IslandAction", "Unlock", "Coral").Success)
+check("its eggs can be hatched now", slowAsk(fay, "HatchEgg", "Shell", 1).Success)
+f.Equipped, f.Coins, f.Stats.Collected = {}, 0, 0
+fay.Character.HumanoidRootPart.CFrame = fay.Character.HumanoidRootPart.CFrame + V3.new(0, 0, 30)
+H.step(2)
+walk(fay, 4, 18)
+check("coins there are worth 4 times as much", f.Coins >= 20 and f.Coins % 20 == 0 and f.Stats.Collected > 0, f.Coins)
+H.spawnCharacter(fay, V3.new(0, 3, 0))
+H.step(0.5)
+check("you reappear on the island you were on", math.abs(place(fay).X - 700) < 20)
+fay.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new(700, -90, 0)
+H.step(1)
+check("falling puts you back on the same island", place(fay).X > 600 and place(fay).Y > 0)
+f.Islands.Starfall = true
+assert(slowAsk(fay, "IslandAction", "Travel", "Starfall").Success)
+fay.Character.HumanoidRootPart.CFrame = H.roblox.CFrame.new(-700, 60 + H.server.require(PetEmpire.Config.GameConfig).RescueHeight - 2, 0)
+H.step(1)
+check("high islands rescue just as quickly", place(fay).X < -600 and place(fay).Y > 60)
+f.Islands.Starfall = nil
+check("travelling home works", slowAsk(fay, "IslandAction", "Travel", "Meadow").Success and place(fay).X < 20)
+for _, call in { { "Travel", "Nope" }, { "Steal", "Meadow" }, { nil, nil }, { "Unlock", {} } } do
+	assert(not slowAsk(fay, "IslandAction", call[1], call[2]).Success)
+end
+check("nonsense island requests are refused", true)
+
+print("Rebirth")
+f.Coins, f.Gems, f.Upgrades = Formulas.RebirthCost(0) - 1, 0, { CoinPower = 9, WalkSpeed = 3 }
+check("one coin short is refused", not slowAsk(fay, "Rebirth").Success and f.Rebirths == 0)
+f.Coins += 1
+local petsBefore = Formulas.CountPets(f.Pets)
+H.step(3)
+check("rebirth works", ask(fay, "Rebirth").Success and f.Rebirths == 1)
+check("coins and Coin Power start again", f.Coins == 0 and f.Upgrades.CoinPower == nil)
+check("pets, islands and other upgrades stay", Formulas.CountPets(f.Pets) == petsBefore and f.Islands.Coral and f.Upgrades.WalkSpeed == 3)
+check("it pays gems and a permanent +50%", f.Gems == 15 and Formulas.RebirthMultiplier(1) == 1.5)
+H.step(3)
+check("it can't be repeated for free", not ask(fay, "Rebirth").Success and f.Rebirths == 1)
+
+print("Daily rewards")
+f.Equipped = {}
+f.Gems = 0
+local DAY = 86400
+local Daily = H.server.require(PetEmpire.Config.DailyConfig)
+local claim = slowAsk(fay, "ClaimLogin")
+check("day 1 pays what it says", claim.Success and claim.Gems == 1 and f.Gems == 1 and claim.Coins == f.Coins and claim.Coins == 40 * 5 * 4 * 1.5, claim.Coins)
+check("only one claim a day", not slowAsk(fay, "ClaimLogin").Success and f.Gems == 1)
+for day = 2, 7 do
+	H.startTime += DAY
+	local r = slowAsk(fay, "ClaimLogin")
+	assert(r.Success and r.Gems == Daily.Login[day].Gems and f.Daily.Streak == day, day)
+end
+check("seven days in a row pay all seven rewards", true)
+H.startTime += DAY
+check("day 8 begins the rewards again and keeps the streak", slowAsk(fay, "ClaimLogin").Gems == 1 and f.Daily.Streak == 8)
+H.startTime += DAY * 2
+check("missing a day restarts the streak", slowAsk(fay, "ClaimLogin").Success and f.Daily.Streak == 1)
+H.startTime -= DAY * 3
+check("turning the clock back gives nothing", not slowAsk(fay, "ClaimLogin").Success)
+H.startTime += DAY * 3
+
+print("Quests")
+H.startTime += DAY
+H.step(11)
+local kinds = {}
+for _, entry in f.Quests.List do kinds[Daily.Quests[entry.Id].Kind] = true end
+local kindCount = 0
+for _ in kinds do kindCount += 1 end
+check("three different quests each day", #f.Quests.List == 3 and kindCount == 3)
+local firstSet = f.Quests.Day
+f.Quests.List = { { Id = "HatchSome", Progress = 0, Claimed = false }, { Id = "GetStronger", Progress = 0, Claimed = false }, { Id = "TrainPets", Progress = 0, Claimed = false } }
+f.Coins, f.Upgrades.PetStorage = 1e9, 5
+slowAsk(fay, "HatchEgg", "Meadow", 3)
+check("hatching counts", f.Quests.List[1].Progress == 3)
+check("unfinished quests can't be collected", not slowAsk(fay, "ClaimQuest", "HatchSome").Success)
+slowAsk(fay, "HatchEgg", "Meadow", 3)
+check("progress stops at the goal", f.Quests.List[1].Progress == 5)
+f.Gems = 0
+check("a finished quest pays once", slowAsk(fay, "ClaimQuest", "HatchSome").Success and f.Gems == 2 and not slowAsk(fay, "ClaimQuest", "HatchSome").Success and f.Gems == 2)
+slowAsk(fay, "BuyUpgrade", "CoinPower")
+local anyPet = next(f.Pets)
+slowAsk(fay, "PetAction", "LevelUp", anyPet)
+check("upgrades and level-ups count", f.Quests.List[2].Progress == 1 and f.Quests.List[3].Progress == 1)
+check("other quests can't be claimed", not slowAsk(fay, "ClaimQuest", "FindGems").Success and not slowAsk(fay, "ClaimQuest", {}).Success)
+f.Quests.List[2].Progress = 3
+f.Gems = 0
+H.startTime += DAY
+H.step(11)
+check("a new day brings new quests and pays finished ones", f.Quests.Day == firstSet + 1 and f.Gems == 3)
+
+print("Friends and events")
+H.friendships["9001-9002"] = true
+local g1 = H.addPlayer("Gil", far, 9001)
+H.step(1)
+local g2 = H.addPlayer("Hana", far, 9002)
+H.step(2)
+check("friends both get +10%", Data.Get(g1).Session.FriendBonus == 0.1 and Data.Get(g2).Session.FriendBonus == 0.1 and f.Session.FriendBonus == 0)
+H.removePlayer(g2)
+H.step(0.5)
+check("the bonus ends when the friend leaves", Data.Get(g1).Session.FriendBonus == 0)
+local Event = H.server.require(PetEmpire.Config.EventConfig)
+local saturday = 1767571200 + DAY * 5 -- Saturday, 00:00 UTC
+check("no event on Friday night", Event.Active(saturday - 1) == nil)
+check("the weekend event runs Saturday and Sunday", Event.Active(saturday).CoinMultiplier == 1.5 and Event.Active(saturday + 2 * DAY - 1) ~= nil and Event.Active(saturday + 2 * DAY) == nil)
+check("it knows when it ends", Event.Active(saturday + 5).Ends == saturday + 2 * DAY and Event.Active(saturday + DAY + 5).Ends == saturday + 2 * DAY)
+H.startTime = saturday + 28 * DAY - math.floor(H.clock())
+H.step(16)
+check("players get the event bonus", f.Session.EventMultiplier == 1.5 and f.Session.EventName == "Golden Weekend")
+
+print("Leaderboards")
+f.Stats.Earned = 7e12
+H.step(125)
+local row = workspace.Map.Meadow.LeaderboardEarned:FindFirstChild("Row2", true)
+check("boards list the best players from every server", row.PlayerName.Text:find("2. User") ~= nil and row.Score.Text ~= "", row.PlayerName.Text)
+local scores = H.stores.PetEmpire_TopEarned_v1
+check("scores are stored", scores[tostring(fay.UserId)] == 7e12)
 
 print("Money safety")
 check("negative and broken amounts are impossible", not pcall(Data.AddCurrency, alice, "Coins", -5) and not pcall(Data.TrySpend, alice, "Coins", -5) and not pcall(Data.AddCurrency, alice, "Coins", 0 / 0) and not pcall(Data.AddCurrency, alice, "Coins", math.huge))

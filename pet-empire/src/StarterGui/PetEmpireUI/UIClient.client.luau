@@ -10,12 +10,14 @@ local gui = script.Parent :: ScreenGui
 local Kit = require(gui:WaitForChild("Kit"))
 local Windows = require(gui:WaitForChild("Windows"))
 local Hud = require(gui:WaitForChild("Hud"))
+local LoadingScreen = require(gui:WaitForChild("LoadingScreen"))
 local Panels = gui:WaitForChild("Panels")
 
 Kit.Start(gui)
+LoadingScreen.Start()
 Windows.Start()
 Hud.Start()
-for _, name in { "PetsPanel", "EggsPanel", "UpgradesPanel", "SettingsPanel" } do
+for _, name in { "PetsPanel", "EggsPanel", "UpgradesPanel", "IslandsPanel", "QuestsPanel", "DailyPanel", "RebirthPanel", "SettingsPanel" } do
 	require(Panels:WaitForChild(name)).Start()
 end
 

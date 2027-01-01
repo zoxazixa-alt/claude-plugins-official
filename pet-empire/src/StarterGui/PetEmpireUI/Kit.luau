@@ -18,6 +18,9 @@ Kit.Green = rgb(64, 190, 92)
 Kit.Red = rgb(232, 78, 92)
 Kit.Blue = rgb(52, 146, 240)
 Kit.Purple = rgb(146, 92, 236)
+Kit.Teal = rgb(20, 160, 170)
+Kit.Orange = rgb(240, 122, 44)
+Kit.Pink = rgb(232, 86, 140)
 Kit.Gold = rgb(250, 172, 28)
 Kit.Gem = rgb(40, 168, 220)
 Kit.Disabled = rgb(172, 168, 190)
@@ -238,6 +241,23 @@ function Kit.Button(options: ButtonOptions): Button
 			paint()
 		end,
 	}
+end
+
+-- A scrolling column. Set CanvasSize to the height of everything inside it.
+function Kit.List(parent: Instance, gap: number): ScrollingFrame
+	return Kit.New("ScrollingFrame", {
+		Name = "List",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = Kit.InkSoft,
+		CanvasSize = UDim2.new(),
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Parent = parent,
+	}, {
+		Kit.New("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, gap) }),
+		Kit.Padding(4),
+	})
 end
 
 -- 3D pictures ------------------------------------------------------------------
